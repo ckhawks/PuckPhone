@@ -74,7 +74,7 @@ public class PhoneAudio
 
     IEnumerator LoadCustomRingtone()
     {
-        string folder = Path.Combine(Path.GetDirectoryName(typeof(PhoneAudio).Assembly.Location) ?? "", "ringtones");
+        string folder = Path.Combine(PhoneConfig.ModRoot, "ringtones");
         if (!Directory.Exists(folder))
         {
             yield break;

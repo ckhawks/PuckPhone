@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Newtonsoft.Json;
 using UnityEngine;
 
@@ -18,6 +19,18 @@ public class PhoneConfig
     public float phoneScale = 0.42f;
     public bool leftSide = false;
     public float ringVolume = 0.6f;
+
+    // The mod folder that holds shared data. The DLL itself lives in a B<build> sub-folder.
+    public static string ModRoot
+    {
+        get
+        {
+            string dir = Path.GetDirectoryName(typeof(PhoneConfig).Assembly.Location) ?? "";
+            string name = Path.GetFileName(dir);
+            bool buildFolder = name.Length > 1 && (name[0] == 'B' || name[0] == 'b') && name.Substring(1).All(char.IsDigit);
+            return buildFolder ? Path.GetDirectoryName(dir) : dir;
+        }
+    }
 
     public static string Directory => Path.Combine(Path.GetDirectoryName(Application.dataPath), "config", "PuckPhone");
 
