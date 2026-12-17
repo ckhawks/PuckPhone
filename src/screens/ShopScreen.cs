@@ -37,15 +37,7 @@ public static class ShopUi
         "Added. Customers who bought this also forgot to backcheck.",
     };
 
-    static readonly string[] buyJokes =
-    {
-        "Payment declined. Reason: it costs nothing.",
-        "1-Click order failed. Try 0 clicks: it's on the Workshop.",
-        "Your T$ is safe. Nothing here is for sale, only for subscribing.",
-    };
-
     public static string CartJoke() => cartJokes[jokeIndex++ % cartJokes.Length];
-    public static string BuyJoke() => buyJokes[jokeIndex++ % buyJokes.Length];
 
     static int Hash(string text)
     {
@@ -57,17 +49,36 @@ public static class ShopUi
         return Math.Abs(hash);
     }
 
-    // Fake but stable: bigger packs cost more, the cents are always .99.
+    // Workshop packs are free. The struck-through list price is fake but stable: bigger packs
+    // "used to" cost more.
     public static float PriceOf(ShopPack pack)
+    {
+        return 0f;
+    }
+
+    public static float ListPriceOf(ShopPack pack)
     {
         int count = Mathf.Max(1, pack.SkinCount);
         return Mathf.Floor(6 + Mathf.Sqrt(count) * 6 + Hash(pack.WorkshopId) % 12) + 0.99f;
     }
 
-    public static float ListPriceOf(ShopPack pack)
+    // The pack's Workshop page, in the Steam overlay when it is on, else in the Steam client.
+    public static void OpenWorkshop(string workshopId)
     {
-        float price = PriceOf(pack);
-        return Mathf.Floor(price * (1.3f + Hash(pack.Name) % 7 * 0.1f)) + 0.99f;
+        string url = "https://steamcommunity.com/sharedfiles/filedetails/?id=" + workshopId;
+        try
+        {
+            if (Steamworks.SteamUtils.IsOverlayEnabled())
+            {
+                Steamworks.SteamFriends.ActivateGameOverlayToWebPage(url);
+                return;
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"Steam overlay: {e.Message}");
+        }
+        Application.OpenURL("steam://url/CommunityFilePage/" + workshopId);
     }
 
     public static string Money(float amount) => "T$ " + amount.ToString("N2");
@@ -473,7 +484,7 @@ public class ShopPackScreen : PhoneScreen
         float price = ShopUi.PriceOf(pack);
         float listPrice = ShopUi.ListPriceOf(pack);
         VisualElement priceRow = Ui.Row(8);
-        int off = Mathf.RoundToInt((1f - price / listPrice) * 100f);
+        int off = listPrice > 0 ? Mathf.RoundToInt((1f - price / listPrice) * 100f) : 100;
         priceRow.Add(Ui.Label("-" + off + "%", 18, ShopUi.Price));
         priceRow.Add(Ui.Label(ShopUi.Money(price), 20, ShopUi.Ink, FontStyle.Bold));
         Scroll.Add(priceRow);
@@ -494,7 +505,12 @@ public class ShopPackScreen : PhoneScreen
             ShopUi.CartCount++;
             Toast(ShopUi.CartJoke());
         });
-        Button("Buy Now", ShopUi.Orange, () => Toast(ShopUi.BuyJoke()));
+        string buyId = pack.WorkshopId;
+        Button("Buy Now", ShopUi.Orange, () =>
+        {
+            Toast("Checking out on the Steam Workshop...");
+            ShopUi.OpenWorkshop(buyId);
+        });
 
         Heading("About this item");
         Bullet((pack.SkinCount > 0 ? pack.SkinCount.ToString() : "Some") + " reskins in one pack");

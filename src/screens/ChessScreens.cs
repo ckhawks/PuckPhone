@@ -267,6 +267,8 @@ public class ChessBoardScreen : PhoneScreen
     public ChessBoardScreen(PhoneRuntime phone, string gameId) : base(phone)
     {
         this.gameId = gameId;
+        // Apply skips work when the move list is unchanged, which a fresh game always is.
+        PositionChanged();
         SyncOnline();
         cursor = myColor == Pc.White ? 12 : 52;
     }
@@ -276,6 +278,7 @@ public class ChessBoardScreen : PhoneScreen
         this.save = save;
         myColor = save.MyColor;
         List<string> replay = new List<string>(save.Moves);
+        PositionChanged();
         Apply(replay, null);
         cursor = myColor == Pc.White ? 12 : 52;
     }
@@ -445,7 +448,7 @@ public class ChessBoardScreen : PhoneScreen
         {
             Plugin.LogError($"Chess AI failed: {task.Exception?.GetBaseException().Message}");
         }
-        if (board.Plies != thinkPly || Over)
+        if (board.Plies != thinkPly || Over || legal.Count == 0)
         {
             return;
         }

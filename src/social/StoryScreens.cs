@@ -544,7 +544,20 @@ public class StoryCameraScreen : PhoneScreen
 
     void Button(VisualElement row, string text, Glyph glyph, Action action, string key)
     {
-        VisualElement pill = StoryUi.OverlayButton(text, glyph, Color.white);
+        // Icon over label, equal widths: three side-by-side pills don't fit a phone-wide row.
+        VisualElement pill = Ui.Box();
+        pill.style.flexGrow = 1;
+        pill.style.flexBasis = 0;
+        pill.style.height = 50;
+        pill.style.alignItems = Align.Center;
+        pill.style.justifyContent = Justify.Center;
+        Ui.Radius(pill, 14);
+        pill.style.backgroundColor = new Color(0, 0, 0, 0.55f);
+        Ui.Border(pill, 1.5f, new Color(1, 1, 1, 0.25f));
+        pill.Add(Icons.Make(glyph, 16, Color.white));
+        Label label = Ui.Label(text, 12, Color.white, FontStyle.Bold);
+        label.style.marginTop = 3;
+        pill.Add(label);
         row.Add(pill);
         AddItem(pill, action, StoryUi.PillHighlight, key);
     }

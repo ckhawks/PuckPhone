@@ -31,7 +31,8 @@ public class PhoneAvatars : IDisposable
     float nextPortraitAt;
     float nextSteamPoll;
 
-    static string Folder => Path.Combine(PhoneConfig.Directory, "avatars");
+    // "avatars2": the first portraits were framed too tight, so those are taken again.
+    static string Folder => Path.Combine(PhoneConfig.Directory, "avatars2");
 
     public PhoneAvatars(Action changed, Func<IEnumerable<string>> wanted)
     {
@@ -214,8 +215,9 @@ public class PhoneAvatars : IDisposable
         {
             return false;
         }
-        Vector3 target3 = head.position + Vector3.up * 0.04f;
-        cameraObject.transform.position = target3 + forward * 0.85f + Vector3.up * 0.06f;
+        // Head and a bit of shoulder, so it still reads as a player at 26 px.
+        Vector3 target3 = head.position + Vector3.up * 0.02f;
+        cameraObject.transform.position = target3 + forward * 1.6f + Vector3.up * 0.12f;
         cameraObject.transform.LookAt(target3);
 
         // Your own body is hidden in first person; show it for the shot.
@@ -302,7 +304,7 @@ public class PhoneAvatars : IDisposable
         camera.CopyFrom(game);
         camera.enabled = false;
         camera.targetTexture = target;
-        camera.fieldOfView = 28f;
+        camera.fieldOfView = 30f;
         camera.nearClipPlane = 0.05f;
         UniversalAdditionalCameraData data = camera.GetUniversalAdditionalCameraData();
         UniversalAdditionalCameraData source = game.GetComponent<UniversalAdditionalCameraData>();

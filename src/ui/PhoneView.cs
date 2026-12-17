@@ -245,9 +245,14 @@ public class PhoneView : IDisposable
         }
         else
         {
+            // Shrink back too: a screen left at flexShrink 0 by a flip phone grows to fit its
+            // content, spills out of the case, and its scroll views never get to scroll.
             screen.style.flexGrow = 1;
+            screen.style.flexShrink = 1;
             screen.style.height = StyleKeyword.Auto;
         }
+        screen.style.minHeight = 0;
+        content.style.minHeight = 0;
 
         content.style.paddingTop = shape.StatusHeight;
         statusBar.style.height = shape.StatusHeight;
@@ -1026,7 +1031,15 @@ public class PhoneView : IDisposable
         {
             return false;
         }
-        return focused is TextField || focused.GetFirstAncestorOfType<TextField>() != null;
+        // Any text input counts, numeric settings fields (FloatField, IntegerField) included.
+        for (VisualElement element = focused; element != null; element = element.parent)
+        {
+            if (element.ClassListContains(TextInputBaseField<string>.ussClassName))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     static float EaseOutBack(float x)
