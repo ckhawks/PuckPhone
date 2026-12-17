@@ -393,6 +393,21 @@ wss.on("connection", ws => {
         break;
       }
 
+      case "bank": {
+        // Fake but stable numbers; the puckstats relay reads the real economy tables.
+        const now = Date.now();
+        send(ws, {
+          type: "bank",
+          balance: 1000 + (digitsFor(me) % 4000),
+          transactions: [
+            { amount: 25, type: "playtime", description: "Playtime reward", at: now - 3600_000 },
+            { amount: 100, type: "award", description: "Match award: Most goals", at: now - 2 * 3600_000 },
+            { amount: -250, type: "case_open", description: "Opened a case", at: now - 86400_000 },
+          ],
+        });
+        break;
+      }
+
       case "leaderboard":
         if (GAMES.has(String(message.game || ""))) sendLeaderboard(ws, me, String(message.game));
         break;

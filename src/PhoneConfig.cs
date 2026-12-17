@@ -27,6 +27,9 @@ public class PhoneConfig
     // Where TRL emote sets and images come from.
     public string emoteBaseUrl = "https://puckstats.io";
     public float callVolume = 1f;
+    // Call voice band, like a phone line. Lower the high cut or raise the low cut for more lo-fi.
+    public float callLowCutHz = 250f;
+    public float callHighCutHz = 4000f;
     public int videoQuality = 55;
     // Selfie camera distance in front of the face and height offset from the head, in world units.
     public float selfieDistance = 1.2f;

@@ -158,7 +158,7 @@ public class PhoneRuntime : MonoBehaviour
         {
             Video = new VideoCapture(Config);
             RemoteVideo = new VideoReceiver();
-            CallVoice = new CallAudio(Config.callVolume);
+            CallVoice = new CallAudio(Config);
             Data.Touch();
         }
         else if (!live && Video != null)
@@ -636,6 +636,27 @@ public class PhoneRuntime : MonoBehaviour
                 }
                 OnMessage(Json.ParseMessage(message["message"]));
                 break;
+            case "bank":
+                Data.Bank = new BankInfo
+                {
+                    Loaded = true,
+                    Balance = message["balance"] != null && message["balance"].Type != JTokenType.Null ? (double?)message["balance"].Value<double>() : null,
+                };
+                if (message["transactions"] is JArray transactions)
+                {
+                    foreach (JToken t in transactions)
+                    {
+                        Data.Bank.Transactions.Add(new BankTransaction
+                        {
+                            Amount = t["amount"]?.Value<double>() ?? 0,
+                            Type = Json.Str(t, "type"),
+                            Description = Json.Str(t, "description"),
+                            At = t["at"]?.Type == JTokenType.Integer ? (long)t["at"] : 0,
+                        });
+                    }
+                }
+                Data.Touch();
+                break;
             case "leaderboard":
                 OnLeaderboard(message);
                 break;
@@ -861,6 +882,11 @@ public class PhoneRuntime : MonoBehaviour
     public void SubmitScore(string game, int score)
     {
         relay.Send(new JObject { ["type"] = "game_score", ["game"] = game, ["score"] = score });
+    }
+
+    public void RequestBank()
+    {
+        relay.Send(new JObject { ["type"] = "bank" });
     }
 
     public void RequestLeaderboard(string game)

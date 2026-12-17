@@ -42,6 +42,7 @@ public class HomeScreen : PhoneScreen
         App(grid, "Contacts", Glyph.Person, "#9aa3b0", "#5d6672", Data.IncomingRequests.Count, () => View.Push(new ContactsScreen(Phone, ContactsMode.Browse)));
         App(grid, "Camera", Glyph.Camera, "#3b3f46", "#1c1e22", 0, () => View.Push(new ComingSoonScreen(Phone, "Camera", "Selfies with your teammates, saved to a gallery.")));
         App(grid, "Maps", Glyph.Pin, "#5aa8ff", "#2563eb", 0, () => View.Push(new ComingSoonScreen(Phone, "Maps", "See which servers your contacts are on, with live scores.")));
+        App(grid, "Bank", Glyph.Bank, "#2fbf71", "#127a4a", 0, () => View.Push(new BankScreen(Phone)));
         App(grid, "Lane Dash", Glyph.Game, "#ff7a59", "#e0368a", 0, () => View.Push(new DashScreen(Phone)));
         App(grid, "Settings", Glyph.Gear, "#9aa3b0", "#5d6672", 0, () => View.Push(new SettingsScreen(Phone)));
 

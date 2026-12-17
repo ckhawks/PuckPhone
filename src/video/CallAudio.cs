@@ -55,21 +55,28 @@ public class CallAudio : IDisposable
     float hpPrevIn;
     float hpPrevOut;
     float lpPrev;
+    float lpPrev2;
+    float hpPrevIn2;
+    float hpPrevOut2;
     readonly float hpAlpha;
     readonly float lpAlpha;
     float incomingPeak;
     float outgoingPeak;
     volatile float callbackLevel;
 
-    public CallAudio(float volume)
+    public CallAudio(PhoneConfig config) : this(config.callVolume, config.callLowCutHz, config.callHighCutHz)
+    {
+    }
+
+    public CallAudio(float volume, float lowCutHz = 250f, float highCutHz = 4000f)
     {
         Active = this;
         sampleRate = SteamManager.IsInitialized ? Math.Max(SteamUser.GetVoiceOptimalSampleRate(), 11025u) : 24000u;
         decompressBuffer = new byte[sampleRate * 2];
         ring = new float[sampleRate];
         float dt = 1f / sampleRate;
-        float hpRc = 1f / (2f * Mathf.PI * 120f);
-        float lpRc = 1f / (2f * Mathf.PI * 6500f);
+        float hpRc = 1f / (2f * Mathf.PI * Mathf.Clamp(lowCutHz, 20f, 2000f));
+        float lpRc = 1f / (2f * Mathf.PI * Mathf.Clamp(highCutHz, 1000f, 16000f));
         hpAlpha = hpRc / (hpRc + dt);
         lpAlpha = dt / (lpRc + dt);
 
@@ -231,12 +238,18 @@ public class CallAudio : IDisposable
                 x = ring[read];
                 read = (read + 1) % capacity;
             }
-            // Light voice band: drop rumble and harsh highs, like party chat.
+            // Phone-line band: two high-pass and two low-pass stages for a steeper, lo-fi cut,
+            // then a soft clip for a touch of grit.
             float hp = hpAlpha * (hpPrevOut + x - hpPrevIn);
             hpPrevIn = x;
             hpPrevOut = hp;
-            lpPrev += lpAlpha * (hp - lpPrev);
-            data[i] = Mathf.Clamp(lpPrev * 1.15f, -1f, 1f);
+            float hp2 = hpAlpha * (hpPrevOut2 + hp - hpPrevIn2);
+            hpPrevIn2 = hp;
+            hpPrevOut2 = hp2;
+            lpPrev += lpAlpha * (hp2 - lpPrev);
+            lpPrev2 += lpAlpha * (lpPrev - lpPrev2);
+            float y = lpPrev2 * 1.6f;
+            data[i] = y / (1f + Mathf.Abs(y));
             peak = Mathf.Max(peak, Mathf.Abs(data[i]));
         }
         ringRead = read;

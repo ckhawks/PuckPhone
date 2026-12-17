@@ -16,6 +16,22 @@ public class Leaderboard
     public List<ScoreEntry> Global = new List<ScoreEntry>();
 }
 
+public class BankTransaction
+{
+    public double Amount;
+    public string Type;
+    public string Description;
+    public long At;
+}
+
+public class BankInfo
+{
+    public bool Loaded;
+    // Null when the player has no balance record yet.
+    public double? Balance;
+    public List<BankTransaction> Transactions = new List<BankTransaction>();
+}
+
 public class RecentCall
 {
     public string PeerSteamId;
@@ -49,6 +65,7 @@ public class PhoneData
     // Players on my server who have PuckPhone, by steamId, from the last lookup.
     public readonly Dictionary<string, Contact> ServerPeople = new Dictionary<string, Contact>();
     public bool ServerPeopleLoaded;
+    public BankInfo Bank = new BankInfo();
     public readonly Dictionary<string, Leaderboard> Leaderboards = new Dictionary<string, Leaderboard>();
     public readonly List<RecentCall> Recents = new List<RecentCall>();
     public CallState Call = new CallState { Phase = CallPhase.None };

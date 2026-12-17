@@ -19,6 +19,7 @@ public enum Glyph
     Mic,
     Game,
     Moon,
+    Bank,
 }
 
 // Vector glyphs drawn with Painter2D in a 24x24 box, scaled to the element size.
@@ -155,6 +156,22 @@ public static class Icons
                 Circle(p, 16, 11, 1.4f, s);
                 p.Fill();
                 Circle(p, 18.5f, 13.8f, 1.4f, s);
+                p.Fill();
+                break;
+            case Glyph.Bank:
+                // Roof, three columns, base.
+                p.BeginPath();
+                p.MoveTo(P(12, 2.5f, s));
+                p.LineTo(P(22, 8, s));
+                p.LineTo(P(2, 8, s));
+                p.ClosePath();
+                p.Fill();
+                for (int i = 0; i < 3; i++)
+                {
+                    RoundRect(p, 4.5f + i * 6, 9.5f, 3, 8.5f, 0.6f, s);
+                    p.Fill();
+                }
+                RoundRect(p, 2, 19, 20, 2.5f, 0.8f, s);
                 p.Fill();
                 break;
             case Glyph.Moon:
