@@ -228,6 +228,13 @@ public static class Ui
         avatar.style.backgroundImage = Textures.Vertical(top, bottom);
         avatar.style.alignItems = Align.Center;
         avatar.style.justifyContent = Justify.Center;
+        Texture2D picture = PhoneAvatars.Instance?.Get(seed);
+        if (picture != null)
+        {
+            avatar.style.backgroundImage = new StyleBackground(picture);
+            avatar.style.overflow = Overflow.Hidden;
+            return avatar;
+        }
         string initial = string.IsNullOrEmpty(name) ? "?" : name.Substring(0, 1).ToUpperInvariant();
         avatar.Add(Label(initial, size * 0.44f, Color.white, FontStyle.Bold));
         return avatar;

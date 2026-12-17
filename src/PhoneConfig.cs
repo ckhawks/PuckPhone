@@ -34,6 +34,10 @@ public class PhoneConfig
     // Selfie camera distance in front of the face and height offset from the head, in world units.
     public float selfieDistance = 1.2f;
     public float selfieHeight = 0f;
+    // Send your rink's sound (game audio, nearby voice chat) quietly under the call.
+    public bool rinkAudio = true;
+    // How loud the other person's rink sounds, 0..1.
+    public float rinkVolume = 0.35f;
 
     // The mod folder that holds shared data. The DLL itself lives in a B<build> sub-folder.
     public static string ModRoot

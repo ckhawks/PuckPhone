@@ -16,6 +16,7 @@ public class PhoneRuntime : MonoBehaviour
     public GameWatcher Game { get; private set; }
     public PhoneEmotes Emotes { get; private set; }
     public RinkPresence Rink { get; private set; }
+    public PhoneAvatars Avatars { get; private set; }
     float nextStateCheck;
     string lastStateSent = "";
     string rinkServer = "";
@@ -27,6 +28,7 @@ public class PhoneRuntime : MonoBehaviour
     public readonly System.Collections.Generic.Dictionary<string, VideoReceiver> RemoteVideos = new System.Collections.Generic.Dictionary<string, VideoReceiver>();
     public VideoReceiver RemoteVideo => RemoteVideos.TryGetValue(SoleOther(), out VideoReceiver v) ? v : null;
     public CallAudio CallVoice { get; private set; }
+    public RinkAudio RinkSound { get; private set; }
     int lastSentFrameBytes;
     bool helloSent;
     string lastServerKey = "";
@@ -49,6 +51,7 @@ public class PhoneRuntime : MonoBehaviour
         Game = new GameWatcher();
         Emotes = new PhoneEmotes(this, Config.emoteBaseUrl, () => Data.Touch());
         Rink = new RinkPresence(Audio.DefaultRing);
+        Avatars = new PhoneAvatars(() => Data.Touch(), AvatarWanted);
         View = new PhoneView(this);
         relay = new RelayClient(Config.relayUrl);
         relay.Start();
@@ -108,6 +111,7 @@ public class PhoneRuntime : MonoBehaviour
         RemoteVideos.Clear();
         CallVoice?.Dispose();
         Game?.Dispose();
+        Avatars?.Dispose();
         View?.Dispose();
         if (Instance == this)
         {
@@ -165,9 +169,31 @@ public class PhoneRuntime : MonoBehaviour
         }
         ExpireTyping();
         Emotes.Tick();
+        Avatars.Tick();
         UpdateRink();
         UpdateVideo();
         View.Tick();
+    }
+
+    // Players whose portrait is worth taking: you, then contacts, then anyone else the phone knows.
+    System.Collections.Generic.IEnumerable<string> AvatarWanted()
+    {
+        if (!string.IsNullOrEmpty(Data.MySteamId))
+        {
+            yield return Data.MySteamId;
+        }
+        foreach (string id in Data.Contacts.Keys)
+        {
+            yield return id;
+        }
+        foreach (string id in Data.People.Keys)
+        {
+            yield return id;
+        }
+        foreach (string id in Data.ServerPeople.Keys)
+        {
+            yield return id;
+        }
     }
 
     // Video runs only while a call is connected.
@@ -180,6 +206,7 @@ public class PhoneRuntime : MonoBehaviour
             Video.TalkLevel = () => CallVoice != null && !CallVoice.Muted ? CallVoice.OutgoingLevel : 0f;
 
             CallVoice = new CallAudio(Config);
+            RinkSound = new RinkAudio(Config.rinkVolume) { Sending = Config.rinkAudio };
             Data.Touch();
         }
         else if (!live && Video != null)
@@ -193,6 +220,8 @@ public class PhoneRuntime : MonoBehaviour
             RemoteVideos.Clear();
             CallVoice.Dispose();
             CallVoice = null;
+            RinkSound.Dispose();
+            RinkSound = null;
             Data.Touch();
         }
         if (Video == null)
@@ -208,6 +237,12 @@ public class PhoneRuntime : MonoBehaviour
         while (CallVoice.TryTakeFrame(out byte[] voice))
         {
             relay.SendBinaryReliable(voice);
+        }
+        RinkSound.Muted = CallVoice.Muted;
+        byte[] rink = RinkSound.Tick(CallVoice.IncomingLevel > 0.08f || CallVoice.OutgoingLevel > 0.08f);
+        if (rink != null)
+        {
+            relay.SendBinaryReliable(rink);
         }
         if (Video.TryTakeFrame(out byte[] frame) && relay.SendBinary(frame))
         {
@@ -261,6 +296,10 @@ public class PhoneRuntime : MonoBehaviour
         if (frame[0] == CallAudio.FRAME_KIND_VOICE)
         {
             CallVoice?.OnFrame(sender, frame);
+        }
+        else if (frame[0] == RinkAudio.FRAME_KIND_RINK)
+        {
+            RinkSound?.OnFrame(sender, frame);
         }
         else
         {
