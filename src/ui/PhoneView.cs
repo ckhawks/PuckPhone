@@ -33,6 +33,7 @@ public class PhoneView : IDisposable
     CallScreen callScreen;
 
     bool isOpen;
+    bool otherUiWasOpen;
     bool openedForCall;
     float openProgress;
     float toastUntil = -1;
@@ -580,11 +581,18 @@ public class PhoneView : IDisposable
             return;
         }
         CallState call = phone.Data.Call;
-        // Another UI (chat, pause menu, menus) owns the keyboard. A ringing or live call still
-        // takes Enter and Backspace, or it could ring out over a menu with no way to answer.
-        if (GlobalStateManager.UIState.IsMouseRequired)
+        // Another UI (chat, pause menu, menus) owns the keyboard. Also skip the frame right after
+        // it lets go: the Enter that sends a chat message closes chat before this runs, and must
+        // not also press a button on the phone.
+        bool otherUi = GlobalStateManager.UIState.IsMouseRequired;
+        bool otherUiLastFrame = otherUiWasOpen;
+        otherUiWasOpen = otherUi;
+        if (otherUi || otherUiLastFrame)
         {
-            if (isOpen && Visible is CallScreen callView)
+            // A ringing or live call still answers to Enter/Backspace over a menu screen (not chat),
+            // or it could ring out over the pause menu with no way to answer.
+            bool menuScreen = GlobalStateManager.UINavigation.Screen != UIScreen.None;
+            if (otherUi && menuScreen && isOpen && Visible is CallScreen callView)
             {
                 if (keyboard.enterKey.wasPressedThisFrame)
                 {

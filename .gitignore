@@ -7,3 +7,4 @@ libs/
 *.user
 tools/mock-relay/node_modules/
 tools/mock-relay/data.json
+dist/
