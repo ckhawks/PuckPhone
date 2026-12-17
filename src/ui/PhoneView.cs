@@ -48,7 +48,12 @@ public class PhoneView : IDisposable
     int typingStartedFrame = -1;
     int typingEndedFrame = -1;
     VisualElement typeBox;
-    TextField typeField;
+    Label typeLabel;
+    string typePlaceholder = "";
+    readonly System.Text.StringBuilder typeText = new System.Text.StringBuilder();
+    Keyboard typingKeyboard;
+    bool typeCaretOn = true;
+    float backspaceRepeatAt;
     Action<string> typeSubmit;
 
     public PhoneView(PhoneRuntime phone)
@@ -154,6 +159,7 @@ public class PhoneView : IDisposable
 
     public void Dispose()
     {
+        EndTyping();
         overlay.RemoveFromHierarchy();
         if (instance == this)
         {
@@ -289,78 +295,144 @@ public class PhoneView : IDisposable
 
     // ---- Typing ----
 
+    // The typing box draws its own text and reads characters straight from the keyboard.
+    // A UI Toolkit TextField never gets keyboard focus here: the game only routes key events to
+    // its panel while one of its own views has focus.
     public void BeginTyping(string placeholder, Action<string> submit)
     {
         CancelTyping();
         typeSubmit = submit;
+        typeText.Clear();
+        typePlaceholder = placeholder;
         typeBox = Ui.Abs(Ui.Box(), left: 10, right: 10, bottom: 18);
         Ui.Radius(typeBox, 18);
-        Ui.Padding(typeBox, 6, 8);
+        Ui.Padding(typeBox, 9, 12);
         typeBox.style.backgroundColor = Ui.SurfaceRaised;
         Ui.Border(typeBox, 1, Ui.Blue);
 
-        typeField = new TextField();
-        typeField.maxLength = 300;
-        typeField.style.marginLeft = 0;
-        typeField.style.marginRight = 0;
-        typeField.style.fontSize = 14;
-        typeField.textEdition.placeholder = placeholder;
-        VisualElement input = typeField.Q(className: TextField.inputUssClassName);
-        if (input != null)
-        {
-            input.style.backgroundColor = new Color(0, 0, 0, 0);
-            Ui.Border(input, 0, Color.clear);
-            input.style.color = Ui.Text;
-        }
-        typeBox.Add(typeField);
+        typeLabel = Ui.Wrapped(Ui.Label("", 14, Ui.Text));
+        // Typed text is shown as-is, never parsed as rich text tags.
+        typeLabel.enableRichText = false;
+        typeBox.Add(typeLabel);
         Label hint = Ui.Label("Enter to send  ·  Esc to cancel", 10, Ui.Muted);
-        hint.style.marginLeft = 4;
-        hint.style.marginTop = 2;
+        hint.style.marginTop = 4;
         typeBox.Add(hint);
-        typeField.RegisterCallback<KeyDownEvent>(OnTypeKey, TrickleDown.TrickleDown);
-        // The game's chat box relies on navigation events too; handle them as a fallback.
-        typeField.RegisterCallback<NavigationSubmitEvent>(e => SubmitTyping(), TrickleDown.TrickleDown);
-        typeField.RegisterCallback<NavigationCancelEvent>(e => CancelTyping(), TrickleDown.TrickleDown);
-        // Losing focus (a click elsewhere, a menu opening) must not leave game input blocked.
-        typeField.RegisterCallback<FocusOutEvent>(OnTypeFocusOut);
         screen.Add(typeBox);
+
         typing = true;
         typingStartedFrame = Time.frameCount;
-        typeField.schedule.Execute(() => typeField.Focus());
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null)
+        {
+            keyboard.onTextInput += OnTextInput;
+            typingKeyboard = keyboard;
+        }
+        RefreshTypeLabel();
     }
 
-    void OnTypeKey(KeyDownEvent e)
+    void OnTextInput(char c)
     {
-        if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
-        {
-            e.StopPropagation();
-            SubmitTyping();
-        }
-        else if (e.keyCode == KeyCode.Escape)
-        {
-            CancelTyping();
-            e.StopPropagation();
-        }
-    }
-
-    void OnTypeFocusOut(FocusOutEvent e)
-    {
-        // Focus moving into the field's own inner text element is not leaving it.
-        if (typeField == null || (e.relatedTarget is VisualElement next && (next == typeField || typeField.Contains(next))))
+        // Control characters (Enter, Backspace, Escape, Tab) are handled as keys in TickTyping.
+        if (!typing || char.IsControl(c) || Time.frameCount == typingStartedFrame)
         {
             return;
         }
-        CancelTyping();
+        if (typeText.Length < 300)
+        {
+            typeText.Append(c);
+            RefreshTypeLabel();
+        }
+    }
+
+    void TickTyping()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null || Time.frameCount == typingStartedFrame)
+        {
+            return;
+        }
+        if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+        {
+            SubmitTyping();
+            return;
+        }
+        if (keyboard.escapeKey.wasPressedThisFrame)
+        {
+            CancelTyping();
+            return;
+        }
+        // Backspace deletes once, then repeats while held.
+        if (keyboard.backspaceKey.wasPressedThisFrame)
+        {
+            DeleteChar(keyboard.ctrlKey.isPressed);
+            backspaceRepeatAt = Time.unscaledTime + 0.45f;
+        }
+        else if (keyboard.backspaceKey.isPressed && Time.unscaledTime >= backspaceRepeatAt)
+        {
+            DeleteChar(false);
+            backspaceRepeatAt = Time.unscaledTime + 0.04f;
+        }
+        // Blink the caret.
+        bool caretOn = Mathf.FloorToInt(Time.unscaledTime * 2f) % 2 == 0;
+        if (caretOn != typeCaretOn)
+        {
+            typeCaretOn = caretOn;
+            RefreshTypeLabel();
+        }
+    }
+
+    void DeleteChar(bool wholeWord)
+    {
+        if (typeText.Length == 0)
+        {
+            return;
+        }
+        if (!wholeWord)
+        {
+            typeText.Length--;
+        }
+        else
+        {
+            int end = typeText.Length;
+            while (end > 0 && typeText[end - 1] == ' ')
+            {
+                end--;
+            }
+            while (end > 0 && typeText[end - 1] != ' ')
+            {
+                end--;
+            }
+            typeText.Length = end;
+        }
+        RefreshTypeLabel();
+    }
+
+    void RefreshTypeLabel()
+    {
+        if (typeLabel == null)
+        {
+            return;
+        }
+        string caret = typeCaretOn ? "|" : " ";
+        if (typeText.Length == 0)
+        {
+            typeLabel.text = caret + typePlaceholder;
+            typeLabel.style.color = Ui.Muted;
+        }
+        else
+        {
+            typeLabel.text = typeText + caret;
+            typeLabel.style.color = Ui.Text;
+        }
     }
 
     void SubmitTyping()
     {
-        // The Enter that opened the box can arrive here in the same frame; ignore it.
-        if (!typing || Time.frameCount == typingStartedFrame)
+        if (!typing)
         {
             return;
         }
-        string text = typeField.value;
+        string text = typeText.ToString();
         Action<string> submit = typeSubmit;
         EndTyping();
         submit?.Invoke(text);
@@ -373,7 +445,7 @@ public class PhoneView : IDisposable
         {
             return false;
         }
-        // The text field may have already handled this Escape earlier in the frame.
+        // TickTyping may have already handled this Escape earlier in the frame.
         if (!instance.typing)
         {
             return instance.typingEndedFrame == Time.frameCount;
@@ -399,11 +471,16 @@ public class PhoneView : IDisposable
         }
         typing = false;
         typingEndedFrame = Time.frameCount;
-        typeField?.Blur();
+        if (typingKeyboard != null)
+        {
+            typingKeyboard.onTextInput -= OnTextInput;
+            typingKeyboard = null;
+        }
         typeBox?.RemoveFromHierarchy();
         typeBox = null;
-        typeField = null;
+        typeLabel = null;
         typeSubmit = null;
+        typeText.Clear();
     }
 
     // ---- Per frame ----
@@ -437,6 +514,10 @@ public class PhoneView : IDisposable
             ShowTop();
         }
 
+        if (typing)
+        {
+            TickTyping();
+        }
         HandleInput();
         Visible?.Tick();
         statusTime.text = Ui.Clock();
