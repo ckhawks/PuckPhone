@@ -180,14 +180,19 @@ public class VideoCapture : IDisposable
     void PlaceSelfie(PlayerBody body, Transform gameCamera)
     {
         Transform head = body.PlayerMesh != null && body.PlayerMesh.PlayerHead != null ? body.PlayerMesh.PlayerHead.transform : body.transform;
-        // Anchored to the body's facing, not where you look: turn your head to look behind you
-        // and the caller sees the back of your head, like a phone held out in front of you.
-        Vector3 forward = Vector3.ProjectOnPlane(body.transform.forward, Vector3.up);
-        if (forward.sqrMagnitude < 0.0001f)
+        // Anchored to the chest: like the game's PlayerMesh.LookAt, the torso turns half of the
+        // look angle, at most 45 degrees. So small glances drift the camera with you, and when
+        // you look behind you the caller sees the back of your head.
+        Vector3 bodyForward = Vector3.ProjectOnPlane(body.transform.forward, Vector3.up);
+        Vector3 lookForward = Vector3.ProjectOnPlane(gameCamera.forward, Vector3.up);
+        if (bodyForward.sqrMagnitude < 0.0001f)
         {
-            forward = Vector3.ProjectOnPlane(gameCamera.forward, Vector3.up);
+            bodyForward = lookForward;
         }
-        forward.Normalize();
+        bodyForward.Normalize();
+        float lookYaw = lookForward.sqrMagnitude > 0.0001f ? Vector3.SignedAngle(bodyForward, lookForward, Vector3.up) : 0f;
+        float chestYaw = Mathf.Clamp(lookYaw * 0.5f, -45f, 45f);
+        Vector3 forward = Quaternion.AngleAxis(chestYaw, Vector3.up) * bodyForward;
         Vector3 right = Vector3.Cross(Vector3.up, forward);
         Vector3 target = head.position + Vector3.up * config.selfieHeight;
         Vector3 position = target + forward * config.selfieDistance + right * config.selfieDistance * 0.15f + Vector3.up * config.selfieDistance * 0.1f;
