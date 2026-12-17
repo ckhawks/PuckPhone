@@ -15,6 +15,10 @@ public class PhoneRuntime : MonoBehaviour
     public PhoneAudio Audio { get; private set; }
     public GameWatcher Game { get; private set; }
     public PhoneEmotes Emotes { get; private set; }
+    public RinkPresence Rink { get; private set; }
+    float nextStateCheck;
+    string lastStateSent = "";
+    string rinkServer = "";
     public PhoneView View { get; private set; }
 
     RelayClient relay;
@@ -42,6 +46,7 @@ public class PhoneRuntime : MonoBehaviour
         Audio.Silent = Config.doNotDisturb;
         Game = new GameWatcher();
         Emotes = new PhoneEmotes(this, Config.emoteBaseUrl, () => Data.Touch());
+        Rink = new RinkPresence(Audio.DefaultRing);
         View = new PhoneView(this);
         relay = new RelayClient(Config.relayUrl);
         relay.Start();
@@ -92,6 +97,7 @@ public class PhoneRuntime : MonoBehaviour
     void OnDestroy()
     {
         relay?.Dispose();
+        Rink?.Clear();
         Video?.Dispose();
         RemoteVideo?.Dispose();
         CallVoice?.Dispose();
@@ -153,6 +159,7 @@ public class PhoneRuntime : MonoBehaviour
         }
         ExpireTyping();
         Emotes.Tick();
+        UpdateRink();
         UpdateVideo();
         View.Tick();
     }
@@ -226,6 +233,40 @@ public class PhoneRuntime : MonoBehaviour
             CallVoice.Muted = !CallVoice.Muted;
             Data.Touch();
         }
+    }
+
+    // Tells modded players on this server what your phone is doing, and draws theirs.
+    void UpdateRink()
+    {
+        string server = GameWatcher.ServerKey;
+        if (server != rinkServer)
+        {
+            rinkServer = server;
+            Rink.Clear();
+            lastStateSent = "";
+        }
+        Rink.Tick();
+        if (!helloSent || server == "" || Time.unscaledTime < nextStateCheck)
+        {
+            return;
+        }
+        nextStateCheck = Time.unscaledTime + 0.25f;
+        CallPhase phase = Data.Call.Phase;
+        bool open = PhoneView.IsOpenNow;
+        bool typing = PhoneView.IsTypingText;
+        bool ringing = phase == CallPhase.Incoming;
+        bool call = phase == CallPhase.Active || phase == CallPhase.Outgoing;
+        string key = $"{open}{typing}{ringing}{call}";
+        if (key == lastStateSent)
+        {
+            return;
+        }
+        lastStateSent = key;
+        relay.Send(new JObject
+        {
+            ["type"] = "phone_state",
+            ["state"] = new JObject { ["open"] = open, ["typing"] = typing, ["ringing"] = ringing, ["call"] = call },
+        });
     }
 
     public void FlipCamera()
@@ -561,6 +602,8 @@ public class PhoneRuntime : MonoBehaviour
                 break;
             case RelayClient.DISCONNECTED:
                 Data.Connected = false;
+                Rink.Clear();
+                lastStateSent = "";
                 helloSent = false;
                 if (Data.Call.Phase != CallPhase.None && Data.Call.Phase != CallPhase.Ended)
                 {
@@ -644,6 +687,16 @@ public class PhoneRuntime : MonoBehaviour
                     Data.RememberStranger(Json.ParseContact(sender));
                 }
                 OnMessage(Json.ParseMessage(message["message"]));
+                break;
+            case "phone_state":
+                JToken st = message["state"];
+                Rink.Set(Json.Str(message, "from"), new RinkPresence.State
+                {
+                    Open = st?["open"]?.Type == JTokenType.Boolean && (bool)st["open"],
+                    Ringing = st?["ringing"]?.Type == JTokenType.Boolean && (bool)st["ringing"],
+                    Typing = st?["typing"]?.Type == JTokenType.Boolean && (bool)st["typing"],
+                    Call = st?["call"]?.Type == JTokenType.Boolean && (bool)st["call"],
+                });
                 break;
             case "chat_history":
                 Data.Chat.Clear();

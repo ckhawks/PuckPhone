@@ -177,6 +177,13 @@ check((await b.next("reported")).steamId === "76561190000000001", "report accept
 b.send({ type: "unblock", steamId: "76561190000000001" });
 check((await b.next("unblocked")).steamId === "76561190000000001", "unblock confirmed");
 
+a.send({ type: "presence", server: { key: "9.9.9.9:7777", name: "Same Rink" } });
+b.send({ type: "presence", server: { key: "9.9.9.9:7777", name: "Same Rink" } });
+await wait(200);
+a.send({ type: "phone_state", state: { open: true, ringing: false, typing: true, call: false } });
+const seen = await b.next("phone_state");
+check(seen.from === "76561190000000001" && seen.state.typing === true, "players on the same server see each other's phone");
+
 a.send({ type: "chat_send", body: "hello everyone badword" });
 const heard = await b.next("chat");
 check(heard.message.body.startsWith("hello everyone"), "global chat reaches other players");

@@ -20,6 +20,8 @@ public class PhoneView : IDisposable
     // True while the visible screen takes letter keys for itself.
     bool CapturesKeyboard => isOpen && Visible is IKeyboardApp && phone.Data.Call.Phase == CallPhase.None;
     public static bool IsOpenNow => instance != null && instance.isOpen;
+    // Typing a message (not the piano), for the dots others see over your head.
+    public static bool IsTypingText => instance != null && instance.typing;
     static PhoneView instance;
 
     readonly PhoneRuntime phone;

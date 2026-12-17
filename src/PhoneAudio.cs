@@ -22,6 +22,9 @@ public class PhoneAudio
     readonly AudioClip hangup;
     AudioClip ringtone;
 
+    // The built-in ring, used for other players' phones in the rink (custom files stay local).
+    public AudioClip DefaultRing { get; private set; }
+
     public PhoneAudio(MonoBehaviour host, float volume)
     {
         ringSource = host.gameObject.AddComponent<AudioSource>();
@@ -38,6 +41,7 @@ public class PhoneAudio
         receive = Tone("receive", new[] { 1046.5f, 1568f }, 0.11f, 0.0f, 14f);
         hangup = Tone("hangup", new[] { 660f, 440f }, 0.14f, 0.02f, 10f);
         ringtone = DefaultRingtone();
+        DefaultRing = ringtone;
 
         host.StartCoroutine(LoadCustomRingtone());
     }

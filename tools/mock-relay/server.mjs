@@ -268,6 +268,7 @@ wss.on("connection", ws => {
           save();
         }
         broadcastContact(me);
+        syncRink(me);
         break;
 
       case "setup": {
@@ -393,12 +394,21 @@ wss.on("connection", ws => {
         break;
       }
 
+      case "phone_state": {
+        const state = { open: !!message.state?.open, ringing: !!message.state?.ringing, typing: !!message.state?.typing, call: !!message.state?.call };
+        phoneStates.set(me, state);
+        for (const other of sameServer(me)) {
+          if (!hasBlocked(other, me)) sendTo(other, { type: "phone_state", from: me, state });
+        }
+        break;
+      }
+
       case "chat_history":
         send(ws, { type: "chat_history", messages: (db.chat ?? []).filter(m => !hasBlocked(me, m.from) && !hasBlocked(m.from, me)).slice(-50) });
         break;
 
       case "chat_send": {
-        const body = String(message.body || "").replace(/[ -]/g, " ").trim().slice(0, 200);
+        const body = String(message.body || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 200);
         if (!body || !user.number) break;
         const line = { id: crypto.randomUUID(), from: me, name: user.name, number: user.number, body, at: Date.now() };
         db.chat ??= [];
@@ -482,6 +492,10 @@ wss.on("connection", ws => {
     }
     sockets.get(me)?.delete(ws);
     if (!isOnline(me)) {
+      for (const other of sameServer(me)) {
+        sendTo(other, { type: "phone_state", from: me, state: { open: false, ringing: false, typing: false, call: false } });
+      }
+      phoneStates.delete(me);
       presence.delete(me);
       if (db.users[me]) {
         db.users[me].lastSeen = Date.now();
@@ -579,6 +593,25 @@ function befriend(a, b) {
   save();
   sendTo(a, { type: "contact", contact: contactJson(b) });
   sendTo(b, { type: "contact", contact: contactJson(a) });
+}
+
+// ---- What modded players on the same server see ----
+
+const phoneStates = new Map();
+
+function sameServer(steamId) {
+  const key = presence.get(steamId)?.key;
+  if (!key) return [];
+  return [...presence.entries()].filter(([id, p]) => id !== steamId && p.key === key).map(([id]) => id);
+}
+
+function syncRink(me) {
+  const mine = phoneStates.get(me);
+  for (const other of sameServer(me)) {
+    const theirs = phoneStates.get(other);
+    if (theirs && !hasBlocked(me, other)) sendTo(me, { type: "phone_state", from: other, state: theirs });
+    if (mine && !hasBlocked(other, me)) sendTo(other, { type: "phone_state", from: me, state: mine });
+  }
 }
 
 // ---- Games ----
