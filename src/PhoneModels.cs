@@ -19,6 +19,45 @@ public class Contact
     // Name of the server they are on right now, empty when offline or in menus.
     public string ServerName;
     public bool Online;
+    // "available", "away" or "offline".
+    public string Status = "offline";
+    // Unix ms of their last disconnect, 0 when unknown.
+    public long LastSeen;
+
+    public bool Away => Online && Status == "away";
+
+    // One line for lists: where they are, or when they were last around.
+    public string Presence()
+    {
+        if (Online)
+        {
+            string where = ServerName != "" ? "On " + ServerName : "In menus";
+            return Away ? "Away · " + where : where;
+        }
+        if (LastSeen > 0)
+        {
+            return "Last seen " + Ago(LastSeen) + " ago";
+        }
+        return "Offline";
+    }
+
+    public static string Ago(long unixMs)
+    {
+        System.TimeSpan age = System.DateTimeOffset.UtcNow - System.DateTimeOffset.FromUnixTimeMilliseconds(unixMs);
+        if (age.TotalMinutes < 1)
+        {
+            return "a moment";
+        }
+        if (age.TotalHours < 1)
+        {
+            return (int)age.TotalMinutes + "m";
+        }
+        if (age.TotalDays < 1)
+        {
+            return (int)age.TotalHours + "h";
+        }
+        return (int)age.TotalDays + "d";
+    }
 }
 
 public class TextMessage
@@ -68,6 +107,8 @@ public static class Json
             Number = Str(token, "number"),
             ServerName = Str(token, "server"),
             Online = token?["online"]?.Type == JTokenType.Boolean && (bool)token["online"],
+            Status = Str(token, "status") == "" ? "offline" : Str(token, "status"),
+            LastSeen = token?["lastSeen"]?.Type == JTokenType.Integer ? (long)token["lastSeen"] : 0,
         };
     }
 

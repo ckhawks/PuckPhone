@@ -90,7 +90,22 @@ public abstract class PhoneScreen
 
     bool forceSelection;
 
-    public void Navigate(Nav direction)
+    protected int SelectedIndex => selected;
+    protected int ItemCount => items.Count;
+
+    // Moves the highlight to an item, for screens with their own arrow-key layout.
+    protected void MoveTo(int index)
+    {
+        if (index < 0 || index >= items.Count || index == selected)
+        {
+            return;
+        }
+        selected = index;
+        ApplySelection(true);
+        Phone.Audio.Tap();
+    }
+
+    public virtual void Navigate(Nav direction)
     {
         if (items.Count == 0)
         {
@@ -140,7 +155,7 @@ public abstract class PhoneScreen
         {
             items[i].highlight(items[i].element, i == selected);
         }
-        if (Scroll != null && selected < items.Count && items[selected].element.panel != null)
+        if (Scroll != null && selected < items.Count && items[selected].element.panel != null && Scroll.contentContainer.Contains(items[selected].element))
         {
             VisualElement target = items[selected].element;
             Scroll.schedule.Execute(() => Scroll.ScrollTo(target));

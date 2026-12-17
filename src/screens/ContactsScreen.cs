@@ -77,17 +77,9 @@ public class ContactsScreen : PhoneScreen
         }
         foreach (Contact contact in contacts)
         {
-            string subtitle = contact.Number + (contact.Online ? "  ·  " + (contact.ServerName != "" ? contact.ServerName : "Online") : "");
+            string subtitle = contact.Number + "  ·  " + contact.Presence();
             VisualElement avatar = Ui.Avatar(contact.SteamId, contact.Name, 36);
-            if (contact.Online)
-            {
-                VisualElement dot = Ui.Abs(Ui.Box(), bottom: -1, right: -1);
-                Ui.Size(dot, 11, 11);
-                Ui.Radius(dot, 6);
-                dot.style.backgroundColor = Ui.Green;
-                Ui.Border(dot, 2, Ui.ScreenDark);
-                avatar.Add(dot);
-            }
+            Ui.AddStatusDot(avatar, contact, 11);
             ListRow(avatar, contact.Name, subtitle, "", () =>
             {
                 if (mode == ContactsMode.PickForMessage)
@@ -129,8 +121,7 @@ public class ContactScreen : PhoneScreen
         number.style.letterSpacing = 1;
         number.style.marginTop = 3;
         top.Add(number);
-        string where = contact.Online ? (contact.ServerName != "" ? "On " + contact.ServerName : "Online, in menus") : "Offline";
-        Label status = Ui.Label(where, 12, contact.Online ? Ui.Green : Ui.Muted);
+        Label status = Ui.Label(contact.Presence(), 12, Ui.StatusColor(contact));
         status.style.marginTop = 6;
         top.Add(status);
         Root.Add(top);

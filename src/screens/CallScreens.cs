@@ -50,7 +50,9 @@ public class FaceTimeScreen : PhoneScreen
             Section("Contacts");
             foreach (Contact contact in rest)
             {
-                ListRow(Ui.Avatar(contact.SteamId, contact.Name, 36), contact.Name, contact.Online ? "Online" : "Offline", "", () => Phone.StartCall(contact.SteamId), contact.SteamId);
+                VisualElement avatar = Ui.Avatar(contact.SteamId, contact.Name, 36);
+                Ui.AddStatusDot(avatar, contact, 10);
+                ListRow(avatar, contact.Name, contact.Presence(), "", () => Phone.StartCall(contact.SteamId), contact.SteamId);
             }
         }
         if (shown.Count == 0 && rest.Count == 0)

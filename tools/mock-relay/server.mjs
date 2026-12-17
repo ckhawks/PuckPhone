@@ -84,7 +84,9 @@ function contactJson(steamId) {
     name: user?.name ?? "Unknown",
     number: user?.number ?? "",
     online: isOnline(steamId),
+    status: !isOnline(steamId) ? "offline" : steamId === BOT_ID ? "available" : where?.status || "available",
     server: steamId === BOT_ID ? "Bot Rink" : where?.name ?? "",
+    lastSeen: user?.lastSeen ?? null,
   };
 }
 
@@ -155,8 +157,14 @@ function startCall(from, to, ws) {
     send(ws, { type: "error", code: "call_failed", message: "Not available" });
     return;
   }
-  if (activeCallOf(to) || activeCallOf(from)) {
+  if (activeCallOf(from)) {
     send(ws, { type: "error", code: "call_failed", message: "Busy" });
+    return;
+  }
+  if (activeCallOf(to)) {
+    // They are on another call: tell the caller, and let the callee know they missed one.
+    send(ws, { type: "error", code: "call_failed", message: "Busy" });
+    sendTo(to, { type: "missed_call", from, contact: contactJson(from), at: Date.now() });
     return;
   }
   const call = { id: crypto.randomUUID(), from, to, state: "ringing" };
@@ -238,7 +246,11 @@ wss.on("connection", ws => {
     const user = db.users[me];
     switch (message.type) {
       case "presence":
-        presence.set(me, { key: message.server?.key ?? "", name: message.server?.name ?? "" });
+        presence.set(me, { key: message.server?.key ?? "", name: message.server?.name ?? "", status: message.status === "away" ? "away" : "available" });
+        if (typeof message.name === "string" && message.name.trim()) {
+          user.name = message.name.trim().slice(0, 32);
+          save();
+        }
         broadcastContact(me);
         break;
 
@@ -349,6 +361,10 @@ wss.on("connection", ws => {
     sockets.get(me)?.delete(ws);
     if (!isOnline(me)) {
       presence.delete(me);
+      if (db.users[me]) {
+        db.users[me].lastSeen = Date.now();
+        save();
+      }
       const call = activeCallOf(me);
       if (call) {
         endCall(call, "Connection lost", "Connection lost");
@@ -375,7 +391,7 @@ wss.on("connection", ws => {
       sockets.set(steamId, new Set());
     }
     sockets.get(steamId).add(ws);
-    presence.set(steamId, { key: message.server?.key ?? "", name: message.server?.name ?? "" });
+    presence.set(steamId, { key: message.server?.key ?? "", name: message.server?.name ?? "", status: message.status === "away" ? "away" : "available" });
     console.log(`hello from ${user.name} (${steamId}) ${user.number || "(no number)"}`);
 
     send(ws, {

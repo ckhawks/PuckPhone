@@ -114,6 +114,8 @@ a.ws.send(Buffer.from([1, 0, 0xab]), { binary: true });
 const echoAt = Date.now();
 while (!a.frames.length && Date.now() - echoAt < 3000) await wait(25);
 check(a.frames.length === 1 && a.frames[0][2] === 0xab, "Test Buddy echoes your video back");
+a.send({ type: "hangup" });
+await a.next("call_ended");
 
 a.send({ type: "typing", to: "76561190000000002", on: true });
 check((await b.next("typing")).on === true, "typing indicator forwarded");
@@ -122,10 +124,25 @@ a.send({ type: "lookup_players", steamIds: ["76561190000000002", "76561199999999
 const found = await a.next("players");
 check(found.players.length === 1 && found.players[0].number === mb.number, "server lookup returns only players with numbers");
 
+// Bob is on a call with Test Buddy; Alice calling him gets Busy and he hears about it.
+b.send({ type: "call", to: "bot-test-buddy" });
+await b.next("call_ringing");
+await b.next("call_active", 6000);
+a.send({ type: "call", to: "76561190000000002" });
+check((await a.next("error")).message === "Busy", "calling someone on a call is busy");
+check((await b.next("missed_call")).from === "76561190000000001", "busy callee is told about the missed call");
+b.send({ type: "hangup" });
+await b.next("call_ended");
+
+b.send({ type: "presence", server: { key: "", name: "" }, status: "away", name: "Bobby" });
+const away = await a.next("contact");
+check(away.contact.status === "away" && away.contact.name === "Bobby", "status and name updates reach contacts");
+
 b.ws.close();
 await wait(200);
 const off = a.inbox.filter(m => m.type === "contact" && m.contact.steamId === "76561190000000002").pop();
-check(off && !off.contact.online, "disconnect shows offline");
+check(off && !off.contact.online && off.contact.status === "offline", "disconnect shows offline");
+check(off && typeof off.contact.lastSeen === "number", "last seen recorded on disconnect");
 
 console.log("all passed");
 process.exit(0);

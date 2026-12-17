@@ -9,6 +9,9 @@ public class Plugin : IPuckPlugin
 {
     public static string MOD_NAME = "PuckPhone";
     public static string MOD_VERSION = "0.1.0";
+
+    // Shown on the phone: "PhoneOS 0.1 (build 14)".
+    public static string OsVersion => $"PhoneOS {MOD_VERSION.Substring(0, MOD_VERSION.LastIndexOf('.'))} (build {BuildInfo.BUILD})";
     public static string MOD_GUID = "pw.stellaric.toaster.puckphone";
 
     static readonly Harmony harmony = new Harmony(MOD_GUID);
@@ -29,7 +32,7 @@ public class Plugin : IPuckPlugin
             host = new GameObject("PuckPhone");
             UnityEngine.Object.DontDestroyOnLoad(host);
             host.AddComponent<PhoneRuntime>();
-            Log("Enabled!");
+            Log($"Enabled! {OsVersion}");
             return true;
         }
         catch (Exception e)

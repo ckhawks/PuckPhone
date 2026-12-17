@@ -186,6 +186,32 @@ public static class Ui
         return (Hex(a), Hex(b));
     }
 
+    public static readonly Color Amber = new Color(1f, 0.74f, 0.2f, 1f);
+
+    public static Color StatusColor(Contact contact)
+    {
+        if (!contact.Online)
+        {
+            return Muted;
+        }
+        return contact.Away ? Amber : Green;
+    }
+
+    // Green for available, amber for away, nothing when offline.
+    public static void AddStatusDot(VisualElement avatar, Contact contact, float size)
+    {
+        if (!contact.Online)
+        {
+            return;
+        }
+        VisualElement dot = Abs(Box(), bottom: -1, right: -1);
+        Size(dot, size, size);
+        Radius(dot, size / 2);
+        dot.style.backgroundColor = StatusColor(contact);
+        Border(dot, 2, ScreenDark);
+        avatar.Add(dot);
+    }
+
     public static VisualElement Avatar(string seed, string name, float size)
     {
         (Color top, Color bottom) = AvatarColors(seed);

@@ -27,6 +27,11 @@ public class PhoneView : IDisposable
     readonly Label statusTime;
     readonly VisualElement statusBars;
     readonly VisualElement toast = Ui.Box();
+    readonly VisualElement banner = Ui.Box();
+    readonly Label bannerTitle;
+    readonly Label bannerBody;
+    float bannerUntil = -1;
+    float bannerSlide = 1f;
     readonly Label toastTitle;
     readonly Label toastBody;
     readonly List<PhoneScreen> stack = new List<PhoneScreen>();
@@ -123,6 +128,19 @@ public class PhoneView : IDisposable
         homeBar.style.backgroundColor = new Color(1, 1, 1, 0.55f);
         screen.Add(homeBar);
 
+        // In-phone notification banner, for things that happen while the phone is up.
+        Ui.Abs(banner, top: 46, left: 8, right: 8);
+        Ui.Radius(banner, 16);
+        Ui.Padding(banner, 9, 12);
+        banner.style.backgroundColor = new Color(0.17f, 0.18f, 0.22f, 0.97f);
+        Ui.Border(banner, 1, new Color(1, 1, 1, 0.08f));
+        bannerTitle = Ui.Label("", 12, Ui.Text, FontStyle.Bold);
+        bannerBody = Ui.Label("", 12, new Color(0.85f, 0.86f, 0.9f));
+        banner.Add(bannerTitle);
+        banner.Add(bannerBody);
+        banner.style.display = DisplayStyle.None;
+        screen.Add(banner);
+
         // Notification banner shown above the phone's spot while it is put away.
         Ui.Abs(toast, bottom: 24);
         toast.style.width = 300;
@@ -216,10 +234,14 @@ public class PhoneView : IDisposable
         }
     }
 
+    // Banner inside the phone when it is up, toast above its spot when it is down.
     public void Notify(string title, string text)
     {
         if (isOpen)
         {
+            bannerTitle.text = title;
+            bannerBody.text = text;
+            bannerUntil = Time.unscaledTime + 3.5f;
             return;
         }
         toastTitle.text = title;
@@ -607,7 +629,7 @@ public class PhoneView : IDisposable
         // Another UI (chat, pause menu, menus) owns the keyboard. Also skip the frame right after
         // it lets go: the Enter that sends a chat message closes chat before this runs, and must
         // not also press a button on the phone.
-        bool otherUi = GlobalStateManager.UIState.IsMouseRequired;
+        bool otherUi = KeyboardTakenElsewhere();
         bool otherUiLastFrame = otherUiWasOpen;
         otherUiWasOpen = otherUi;
         if (otherUi || otherUiLastFrame)
@@ -781,6 +803,38 @@ public class PhoneView : IDisposable
         float t = toastSlide * toastSlide;
         toast.style.translate = new Translate(0, 140 * scale * t);
         toast.style.opacity = 1f - t;
+
+        bool bannerVisible = isOpen && bannerUntil > Time.unscaledTime;
+        bannerSlide = Mathf.MoveTowards(bannerSlide, bannerVisible ? 0f : 1f, dt * 6f);
+        banner.style.display = bannerSlide < 1f ? DisplayStyle.Flex : DisplayStyle.None;
+        float b = bannerSlide * bannerSlide;
+        banner.style.translate = new Translate(0, -90 * b);
+        banner.style.opacity = 1f - b;
+    }
+
+    // Whether another UI owns the keyboard right now. In game that is any UI that shows the
+    // mouse (chat, pause menu). In the main menu the mouse is always shown, so there the phone
+    // only steps aside while a text box (server search, chat) has focus.
+    bool KeyboardTakenElsewhere()
+    {
+        if (TextFieldFocused())
+        {
+            return true;
+        }
+        if (GlobalStateManager.UIPhase == UIPhase.LockerRoom)
+        {
+            return false;
+        }
+        return GlobalStateManager.UIState.IsMouseRequired;
+    }
+
+    bool TextFieldFocused()
+    {
+        if (!(overlay.panel?.focusController?.focusedElement is VisualElement focused))
+        {
+            return false;
+        }
+        return focused is TextField || focused.GetFirstAncestorOfType<TextField>() != null;
     }
 
     static float EaseOutBack(float x)

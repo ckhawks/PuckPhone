@@ -14,6 +14,7 @@ public class PhoneRuntime : MonoBehaviour
     public PhoneData Data { get; private set; }
     public PhoneAudio Audio { get; private set; }
     public GameWatcher Game { get; private set; }
+    public PhoneEmotes Emotes { get; private set; }
     public PhoneView View { get; private set; }
 
     RelayClient relay;
@@ -38,6 +39,7 @@ public class PhoneRuntime : MonoBehaviour
         Data = new PhoneData();
         Audio = new PhoneAudio(this, Config.ringVolume);
         Game = new GameWatcher();
+        Emotes = new PhoneEmotes(this, Config.emoteBaseUrl, () => Data.Touch());
         View = new PhoneView(this);
         relay = new RelayClient(Config.relayUrl);
         relay.Start();
@@ -115,14 +117,20 @@ public class PhoneRuntime : MonoBehaviour
         {
             TrySendHello();
         }
+        TrackIdle();
         if (helloSent && Time.unscaledTime >= nextPresenceCheck)
         {
             nextPresenceCheck = Time.unscaledTime + 1f;
             string key = GameWatcher.ServerKey;
-            if (key != lastServerKey)
+            string status = MyStatus();
+            string name = MyName();
+            if (key != lastServerKey || status != lastStatus || name != lastName)
             {
                 lastServerKey = key;
-                relay.Send(new JObject { ["type"] = "presence", ["server"] = ServerJson() });
+                lastStatus = status;
+                lastName = name;
+                Data.MyName = name;
+                relay.Send(new JObject { ["type"] = "presence", ["server"] = ServerJson(), ["status"] = status, ["name"] = name });
             }
         }
         if (Data.Call.Phase == CallPhase.Ended && callEndedHideAt > 0 && Time.unscaledTime >= callEndedHideAt)
@@ -136,6 +144,7 @@ public class PhoneRuntime : MonoBehaviour
             FinishCall("No answer");
         }
         ExpireTyping();
+        Emotes.Tick();
         UpdateVideo();
         View.Tick();
     }
@@ -271,6 +280,52 @@ public class PhoneRuntime : MonoBehaviour
         }
     }
 
+    const float AWAY_AFTER_SECONDS = 300f;
+    float lastInputAt;
+    string lastStatus = "";
+    string lastName = "";
+
+    // Any key or mouse movement counts as being around.
+    void TrackIdle()
+    {
+        UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
+        UnityEngine.InputSystem.Mouse mouse = UnityEngine.InputSystem.Mouse.current;
+        if ((keyboard != null && keyboard.anyKey.wasPressedThisFrame)
+            || (mouse != null && (mouse.delta.ReadValue().sqrMagnitude > 0.01f || mouse.leftButton.wasPressedThisFrame)))
+        {
+            lastInputAt = Time.unscaledTime;
+        }
+    }
+
+    // Away when idle for 5 minutes. Being in menus is shown as "In menus", not as away.
+    string MyStatus()
+    {
+        return Time.unscaledTime - lastInputAt > AWAY_AFTER_SECONDS ? "away" : "available";
+    }
+
+    // The Puck identity name people see in game, falling back to the Steam name.
+    string MyName()
+    {
+        string puckName = null;
+        try
+        {
+            puckName = GlobalStateManager.PlayerState.PlayerData?.username;
+        }
+        catch
+        {
+            // Not logged in to the Puck backend yet.
+        }
+        if (!string.IsNullOrEmpty(puckName))
+        {
+            return puckName;
+        }
+        if (!string.IsNullOrEmpty(Config.devName))
+        {
+            return Config.devName;
+        }
+        return SteamManager.IsInitialized ? SteamFriends.GetPersonaName() : "Player";
+    }
+
     void TrySendHello()
     {
         string steamId = Config.devSteamId;
@@ -282,8 +337,8 @@ public class PhoneRuntime : MonoBehaviour
                 return;
             }
             steamId = SteamUser.GetSteamID().ToString();
-            name = SteamFriends.GetPersonaName();
         }
+        name = MyName();
         // Wait for the Steam ticket (up to 20 s after startup) unless there will never be one.
         // A dev relay accepts hello without it; the puckstats relay does not.
         if (PhoneAuth.Ticket == null && !PhoneAuth.WillNeverHaveTicket && Time.unscaledTime < authInitAt + 20f && string.IsNullOrEmpty(Config.devSteamId))
@@ -293,6 +348,8 @@ public class PhoneRuntime : MonoBehaviour
         Data.MySteamId = steamId;
         Data.MyName = string.IsNullOrEmpty(name) ? "Player" : name;
         lastServerKey = GameWatcher.ServerKey;
+        lastStatus = MyStatus();
+        lastName = Data.MyName;
         relay.Send(new JObject
         {
             ["type"] = "hello",
@@ -300,6 +357,8 @@ public class PhoneRuntime : MonoBehaviour
             ["steamId"] = steamId,
             ["name"] = Data.MyName,
             ["version"] = Plugin.MOD_VERSION,
+            ["build"] = BuildInfo.BUILD,
+            ["status"] = lastStatus,
             ["server"] = ServerJson(),
         });
         helloSent = true;
@@ -469,6 +528,9 @@ public class PhoneRuntime : MonoBehaviour
                     Data.RememberStranger(Json.ParseContact(sender));
                 }
                 OnMessage(Json.ParseMessage(message["message"]));
+                break;
+            case "missed_call":
+                OnMissedCall(message);
                 break;
             case "players":
                 Data.ServerPeople.Clear();
@@ -646,6 +708,20 @@ public class PhoneRuntime : MonoBehaviour
         Data.Touch();
         Audio.StartRinging();
         View.ShowCall();
+    }
+
+    // Someone called while we were on another call. The relay told them we were busy.
+    void OnMissedCall(JObject message)
+    {
+        string from = Json.Str(message, "from");
+        if (message["contact"] is JObject contactJson)
+        {
+            Data.RememberStranger(Json.ParseContact(contactJson));
+        }
+        Data.Recents.Insert(0, new RecentCall { PeerSteamId = from, Outgoing = false, Missed = true, Seconds = 0 });
+        Data.Touch();
+        Audio.Receive();
+        View.Notify("Missed call", Data.ContactOrStranger(from).Name + " called while you were busy");
     }
 
     void FinishCall(string reason, bool declinedByMe = false)

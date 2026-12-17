@@ -125,7 +125,7 @@ public class SettingsScreen : PhoneScreen
         ListRow(null, "Change area", "Keep your digits, switch your letters", "", () => View.Push(new SetupScreen(Phone, true)));
         ListRow(null, "Ringtone", "Drop a .wav, .ogg or .mp3 in PuckPhone/ringtones", "", () => Phone.Audio.StartRingingPreview());
         ListRow(null, "Relay", Data.Connected ? "Connected" : "Not connected", "", null);
-        ListRow(null, "Version", "PuckPhone " + Plugin.MOD_VERSION, "", null);
+        ListRow(null, "About", Plugin.OsVersion, "", null);
     }
 
     public override bool OnBack()

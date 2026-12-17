@@ -24,6 +24,20 @@
     </Reference>
   </ItemGroup>
 
+  <!-- PhoneOS build number = git commit count, so it only ever goes up and matches on any machine. -->
+  <Target Name="GenerateBuildInfo" BeforeTargets="CoreCompile">
+    <Exec Command="git rev-list --count HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="PhoneBuild" />
+    </Exec>
+    <PropertyGroup>
+      <PhoneBuild Condition="'$(PhoneBuild)' == ''">0</PhoneBuild>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)BuildInfo.g.cs" Lines="namespace PuckPhone%3B public static class BuildInfo { public const int BUILD = $(PhoneBuild)%3B }" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <Compile Include="$(IntermediateOutputPath)BuildInfo.g.cs" />
+    </ItemGroup>
+  </Target>
+
   <Target Name="PostBuildMoveDll" AfterTargets="Build">
     <PropertyGroup>
       <!-- b1494+ loader picks the highest B<n> folder <= the game build. Data stays at the mod root. -->

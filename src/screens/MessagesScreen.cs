@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -91,6 +92,9 @@ public class ThreadScreen : PhoneScreen
     protected override void Build()
     {
         Phone.MarkRead(Peer);
+        // Emotes in this thread resolve against each sender's own set.
+        Phone.Emotes.Want(Peer);
+        Phone.Emotes.Want(Data.MySteamId);
         Contact contact = Data.ContactOrStranger(Peer);
         List<TextMessage> thread = Data.Threads.TryGetValue(Peer, out List<TextMessage> found) ? found : new List<TextMessage>();
 
@@ -104,7 +108,7 @@ public class ThreadScreen : PhoneScreen
         Label name = Ui.Label(contact.Name, 14, Ui.Text, FontStyle.Bold);
         name.style.marginTop = 4;
         header.Add(name);
-        string sub = contact.Number + (contact.Online && contact.ServerName != "" ? "  ·  " + contact.ServerName : "");
+        string sub = contact.Number + "  ·  " + contact.Presence();
         header.Add(Ui.Label(sub, 10, Ui.Muted));
         Root.Add(header);
         Label error = ErrorLine();
@@ -172,40 +176,114 @@ public class ThreadScreen : PhoneScreen
             }
         }
 
+        // Three rows: the typing box, a strip of canned replies as pills (Left/Right), FaceTime.
         VisualElement sheet = Ui.Box();
         sheet.style.flexShrink = 0;
-        sheet.style.height = 214;
         sheet.style.backgroundColor = Ui.Surface;
         Ui.Radius(sheet, 18, 18, 0, 0);
-        sheet.style.paddingTop = 8;
-        sheet.style.paddingBottom = 16;
-        Label title = Ui.Label("REPLY", 10, Ui.Muted, FontStyle.Bold);
-        title.style.letterSpacing = 1;
-        title.style.marginLeft = 18;
-        title.style.marginBottom = 4;
-        sheet.Add(title);
+        sheet.style.paddingTop = 10;
+        sheet.style.paddingBottom = 18;
+        sheet.style.paddingLeft = 8;
+        sheet.style.paddingRight = 8;
         Root.Add(sheet);
 
-        Scroll = new ScrollView(ScrollViewMode.Vertical);
+        ReplyRow(sheet, "Type message...", "type", () => View.BeginTyping("Message " + contact.Name, typed => Phone.SendText(Peer, typed), Peer), Ui.Blue);
+
+        Scroll = new ScrollView(ScrollViewMode.Horizontal);
         Scroll.pickingMode = PickingMode.Ignore;
         Scroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
         Scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
-        Scroll.style.flexGrow = 1;
-        Scroll.contentContainer.style.paddingLeft = 8;
+        Scroll.style.flexShrink = 0;
+        Scroll.style.marginTop = 6;
+        Scroll.style.marginBottom = 6;
+        Scroll.contentContainer.style.flexDirection = FlexDirection.Row;
+        Scroll.contentContainer.style.paddingLeft = 2;
         Scroll.contentContainer.style.paddingRight = 8;
         sheet.Add(Scroll);
-
-        // Typing comes first and is selected by default; canned replies are one Down away.
-        ReplyRow("Type message...", "type", () => View.BeginTyping("Message " + contact.Name, typed => Phone.SendText(Peer, typed), Peer), Ui.Blue);
+        firstPill = ItemCount;
         foreach (string reply in replies)
         {
             string text = reply;
-            ReplyRow(text, "reply:" + text, () => Phone.SendText(Peer, text));
+            Pill(text, "reply:" + text, () => Phone.SendText(Peer, text));
         }
-        ReplyRow("FaceTime " + contact.Name, "facetime", () => Phone.StartCall(Peer), Ui.Green);
+        lastPill = ItemCount - 1;
+        rememberedPill = Mathf.Clamp(rememberedPill, firstPill, lastPill);
+
+        ReplyRow(sheet, "FaceTime " + contact.Name, "facetime", () => Phone.StartCall(Peer), Ui.Green);
     }
 
-    void ReplyRow(string text, string key, Action action, Color? color = null)
+    int firstPill;
+    int lastPill;
+    int rememberedPill = 1;
+
+    // Up/Down move between the three rows; Left/Right move along the pills.
+    public override void Navigate(Nav direction)
+    {
+        int index = SelectedIndex;
+        bool onPills = index >= firstPill && index <= lastPill;
+        int typeRow = 0;
+        int faceTimeRow = lastPill + 1;
+        int pill = Mathf.Clamp(rememberedPill, firstPill, lastPill);
+        switch (direction)
+        {
+            case Nav.Left:
+                if (onPills && index > firstPill)
+                {
+                    MoveTo(index - 1);
+                }
+                break;
+            case Nav.Right:
+                if (onPills && index < lastPill)
+                {
+                    MoveTo(index + 1);
+                }
+                break;
+            case Nav.Up:
+                if (onPills)
+                {
+                    MoveTo(typeRow);
+                }
+                else if (index == faceTimeRow)
+                {
+                    MoveTo(lastPill >= firstPill ? pill : typeRow);
+                }
+                break;
+            case Nav.Down:
+                if (index == typeRow)
+                {
+                    MoveTo(lastPill >= firstPill ? pill : faceTimeRow);
+                }
+                else if (onPills)
+                {
+                    MoveTo(faceTimeRow);
+                }
+                break;
+        }
+        if (SelectedIndex >= firstPill && SelectedIndex <= lastPill)
+        {
+            rememberedPill = SelectedIndex;
+        }
+    }
+
+    void Pill(string text, string key, Action action)
+    {
+        VisualElement pill = Ui.Box();
+        pill.style.flexShrink = 0;
+        pill.style.marginRight = 6;
+        Ui.Padding(pill, 6, 12);
+        Ui.Radius(pill, 15);
+        Label label = Ui.Label(text, 12, Ui.Text);
+        pill.Add(label);
+        Scroll.Add(pill);
+        AddItem(pill, action, (element, on) =>
+        {
+            Ui.Border(element, 1.5f, on ? Ui.Blue : new Color(1, 1, 1, 0.3f));
+            element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
+            label.style.color = on ? Color.white : Ui.Text;
+        }, key);
+    }
+
+    void ReplyRow(VisualElement parent, string text, string key, Action action, Color? color = null)
     {
         string tag = "";
         VisualElement row = Ui.Row();
@@ -218,7 +296,7 @@ public class ThreadScreen : PhoneScreen
         {
             row.Add(Ui.Label(tag, 9, Ui.Muted));
         }
-        Scroll.Add(row);
+        parent.Add(row);
         AddItem(row, action, (element, on) =>
         {
             element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
@@ -280,7 +358,33 @@ public class ThreadScreen : PhoneScreen
             Ui.Radius(bubble, 17, 17, 17, tail);
             bubble.style.backgroundColor = Ui.IncomingBubble;
         }
-        bubble.Add(Ui.Wrapped(Ui.Label(message.Body, 13, Color.white)));
+        List<(string text, string emote)> tokens = Phone.Emotes.Tokenize(message.From, message.Body);
+        if (tokens == null)
+        {
+            bubble.Add(Ui.Wrapped(Ui.Label(message.Body, 13, Color.white)));
+            return bubble;
+        }
+        // Words and emotes flow together; a message of only a few emotes shows them big
+        // with no bubble behind them.
+        bool jumbo = tokens.All(t => t.emote != null) && tokens.Count <= 5;
+        if (jumbo)
+        {
+            bubble.style.backgroundColor = new Color(0, 0, 0, 0);
+            Ui.Padding(bubble, 2, 2);
+        }
+        VisualElement flow = Ui.Box();
+        flow.style.flexDirection = FlexDirection.Row;
+        flow.style.flexWrap = Wrap.Wrap;
+        flow.style.alignItems = Align.Center;
+        foreach ((string text, string emote) in tokens)
+        {
+            VisualElement piece = emote != null
+                ? Phone.Emotes.Make(message.From, emote, jumbo ? 44 : 22)
+                : Ui.Label(text, 13, Color.white);
+            piece.style.marginRight = 4;
+            flow.Add(piece);
+        }
+        bubble.Add(flow);
         return bubble;
     }
 }
