@@ -32,6 +32,16 @@ public class BankInfo
     public List<BankTransaction> Transactions = new List<BankTransaction>();
 }
 
+public class Meme
+{
+    public int Id;
+    public string Url;
+    public long ShownAt;
+    public int Likes;
+    public int Dislikes;
+    public string Mine = "";
+}
+
 public class RecentCall
 {
     public string PeerSteamId;
@@ -66,6 +76,7 @@ public class PhoneData
     public readonly Dictionary<string, Contact> ServerPeople = new Dictionary<string, Contact>();
     public bool ServerPeopleLoaded;
     public BankInfo Bank = new BankInfo();
+    public List<Meme> Memes;
     public readonly Dictionary<string, Leaderboard> Leaderboards = new Dictionary<string, Leaderboard>();
     public readonly List<RecentCall> Recents = new List<RecentCall>();
     public CallState Call = new CallState { Phase = CallPhase.None };

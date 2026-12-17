@@ -13,6 +13,8 @@ public enum PhoneCameraMode
 {
     Selfie,
     Rear,
+    Helmet,
+    Stick,
 }
 
 // The phone's camera while a call is live. Renders a small portrait frame a few times a second
@@ -27,6 +29,8 @@ public class VideoCapture : IDisposable
     public const byte FRAME_KIND_VIDEO = 1;
 
     public PhoneCameraMode Mode = PhoneCameraMode.Selfie;
+    // 0..1 voice level of the local player, to animate the head while talking.
+    public System.Func<float> TalkLevel;
     public RenderTexture Preview => texture;
 
     readonly PhoneConfig config;
@@ -118,9 +122,22 @@ public class VideoCapture : IDisposable
         bool selfie = Mode == PhoneCameraMode.Selfie && body != null;
         MeshRendererHider hider = selfie ? body.MeshRendererHider : null;
         bool[] wasEnabled = null;
+        Transform talkingHead = null;
+        Quaternion headRotation = Quaternion.identity;
         if (selfie)
         {
             PlaceSelfie(body, gameCamera.transform);
+            // Talking: nod the head a little with your voice, only for this frame of video.
+            float level = TalkLevel != null ? TalkLevel() : 0f;
+            if (level > 0.05f && body.PlayerMesh != null && body.PlayerMesh.PlayerHead != null)
+            {
+                talkingHead = body.PlayerMesh.PlayerHead.transform;
+                headRotation = talkingHead.localRotation;
+                float t = Time.unscaledTime;
+                float nod = level * (6f * Mathf.Sin(t * 17f) + 3f * Mathf.Sin(t * 7.3f));
+                float tilt = level * 4f * Mathf.Sin(t * 5.1f);
+                talkingHead.localRotation = headRotation * Quaternion.Euler(nod, tilt, 0f);
+            }
             // First person hides your own body from the game camera; the selfie needs it.
             if (hider != null && hider.meshRenderers != null)
             {
@@ -135,6 +152,17 @@ public class VideoCapture : IDisposable
                     }
                 }
             }
+        }
+        else if (Mode == PhoneCameraMode.Helmet && body != null && PlaceHelmet(body, gameCamera.transform))
+        {
+            // The helmet and shoulders are part of the shot, so show the body.
+            hider = body.MeshRendererHider;
+            wasEnabled = ShowBody(hider);
+        }
+        else if (Mode == PhoneCameraMode.Stick && PlaceStick(gameCamera.transform))
+        {
+            hider = body != null ? body.MeshRendererHider : null;
+            wasEnabled = ShowBody(hider);
         }
         else
         {
@@ -162,6 +190,10 @@ public class VideoCapture : IDisposable
         }
         finally
         {
+            if (talkingHead != null)
+            {
+                talkingHead.localRotation = headRotation;
+            }
             if (wasEnabled != null)
             {
                 for (int i = 0; i < wasEnabled.Length; i++)
@@ -204,6 +236,64 @@ public class VideoCapture : IDisposable
             loggedPlacement = true;
             Plugin.Log($"Selfie camera: head at {head.position}, camera at {position}, distance {config.selfieDistance} (tune selfieDistance/selfieHeight in config.json)");
         }
+    }
+
+    // Turns on the first-person-hidden body for this render; returns what to restore.
+    static bool[] ShowBody(MeshRendererHider hider)
+    {
+        if (hider == null || hider.meshRenderers == null)
+        {
+            return null;
+        }
+        bool[] was = new bool[hider.meshRenderers.Count];
+        for (int i = 0; i < hider.meshRenderers.Count; i++)
+        {
+            MeshRenderer renderer = hider.meshRenderers[i];
+            was[i] = renderer != null && renderer.enabled;
+            if (renderer != null)
+            {
+                renderer.enabled = true;
+            }
+        }
+        return was;
+    }
+
+    // An action cam on top of the helmet: a bit above and ahead of the head, wide angle,
+    // looking where you look.
+    bool PlaceHelmet(PlayerBody body, Transform gameCamera)
+    {
+        Transform head = body.PlayerMesh != null && body.PlayerMesh.PlayerHead != null ? body.PlayerMesh.PlayerHead.transform : null;
+        if (head == null)
+        {
+            return false;
+        }
+        Vector3 forward = Vector3.ProjectOnPlane(gameCamera.forward, Vector3.up).normalized;
+        Vector3 position = head.position + Vector3.up * 0.32f + forward * 0.06f;
+        cameraObject.transform.SetPositionAndRotation(position, Quaternion.LookRotation(gameCamera.forward, Vector3.up));
+        camera.fieldOfView = 100f;
+        return true;
+    }
+
+    // On the stick blade, looking out along the shaft toward the puck.
+    bool PlaceStick(Transform gameCamera)
+    {
+        Player local = PlayerRegistry.LocalPlayer;
+        Stick stick = local != null ? local.Stick : null;
+        if (stick == null)
+        {
+            return false;
+        }
+        Vector3 blade = stick.BladeHandlePosition;
+        Vector3 along = Vector3.ProjectOnPlane(blade - stick.ShaftHandlePosition, Vector3.up);
+        if (along.sqrMagnitude < 0.0001f)
+        {
+            along = Vector3.ProjectOnPlane(gameCamera.forward, Vector3.up);
+        }
+        along.Normalize();
+        Vector3 position = blade + along * 0.12f + Vector3.up * 0.1f;
+        cameraObject.transform.SetPositionAndRotation(position, Quaternion.LookRotation(along + Vector3.down * 0.12f, Vector3.up));
+        camera.fieldOfView = 85f;
+        return true;
     }
 
     // Face-on from the side the menu camera sees, so the player is centered in frame.

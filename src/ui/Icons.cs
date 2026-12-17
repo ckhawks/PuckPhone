@@ -21,6 +21,7 @@ public enum Glyph
     Moon,
     Bank,
     Piano,
+    Smile,
 }
 
 // Vector glyphs drawn with Painter2D in a 24x24 box, scaled to the element size.
@@ -158,6 +159,18 @@ public static class Icons
                 p.Fill();
                 Circle(p, 18.5f, 13.8f, 1.4f, s);
                 p.Fill();
+                break;
+            case Glyph.Smile:
+                p.lineWidth = 2.2f * s;
+                Circle(p, 12, 12, 9, s);
+                p.Stroke();
+                Circle(p, 9, 10, 1.4f, s);
+                p.Fill();
+                Circle(p, 15, 10, 1.4f, s);
+                p.Fill();
+                p.BeginPath();
+                p.Arc(P(12, 12.5f, s), 5 * s, Angle.Degrees(25), Angle.Degrees(155));
+                p.Stroke();
                 break;
             case Glyph.Piano:
                 // Keyboard: white body with three black keys.

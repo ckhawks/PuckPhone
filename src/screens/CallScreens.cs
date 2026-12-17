@@ -296,7 +296,7 @@ public class CallScreen : PhoneScreen
         else
         {
             Columns = 3;
-            string flipLabel = Phone.Video != null && Phone.Video.Mode == PhoneCameraMode.Rear ? "Selfie" : "Rear";
+            string flipLabel = Phone.Video == null ? "Flip" : ((PhoneCameraMode)(((int)Phone.Video.Mode + 1) % 4)).ToString();
             Button(controls, Glyph.Swap, new Color(1, 1, 1, 0.18f), flipLabel, Phone.Video != null ? Phone.FlipCamera : null);
             bool muted = Phone.CallVoice != null && Phone.CallVoice.Muted;
             Button(controls, Glyph.Mic, muted ? Ui.Hex("#ff9f0a") : new Color(1, 1, 1, 0.18f), muted ? "Unmute" : "Mute", Phone.CallVoice != null ? Phone.ToggleMute : null);

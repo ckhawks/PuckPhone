@@ -164,6 +164,7 @@ public class PhoneRuntime : MonoBehaviour
         if (live && Video == null)
         {
             Video = new VideoCapture(Config);
+            Video.TalkLevel = () => CallVoice != null && !CallVoice.Muted ? CallVoice.OutgoingLevel : 0f;
             RemoteVideo = new VideoReceiver();
             CallVoice = new CallAudio(Config);
             Data.Touch();
@@ -231,7 +232,8 @@ public class PhoneRuntime : MonoBehaviour
     {
         if (Video != null)
         {
-            Video.Mode = Video.Mode == PhoneCameraMode.Selfie ? PhoneCameraMode.Rear : PhoneCameraMode.Selfie;
+            // Selfie -> Rear -> Helmet -> Stick -> Selfie.
+            Video.Mode = (PhoneCameraMode)(((int)Video.Mode + 1) % 4);
             Data.Touch();
         }
     }
@@ -643,6 +645,33 @@ public class PhoneRuntime : MonoBehaviour
                 }
                 OnMessage(Json.ParseMessage(message["message"]));
                 break;
+            case "memes":
+                Data.Memes = new System.Collections.Generic.List<Meme>();
+                foreach (JToken m in message["memes"] as JArray ?? new JArray())
+                {
+                    Data.Memes.Add(new Meme
+                    {
+                        Id = m["id"]?.Value<int>() ?? 0,
+                        Url = Json.Str(m, "url"),
+                        ShownAt = m["shownAt"]?.Type == JTokenType.Integer ? (long)m["shownAt"] : 0,
+                        Likes = m["likes"]?.Value<int>() ?? 0,
+                        Dislikes = m["dislikes"]?.Value<int>() ?? 0,
+                        Mine = Json.Str(m, "mine"),
+                    });
+                }
+                Data.Touch();
+                break;
+            case "meme_reacted":
+                int reactedId = message["memeId"]?.Value<int>() ?? 0;
+                Meme reacted = Data.Memes?.Find(m => m.Id == reactedId);
+                if (reacted != null)
+                {
+                    reacted.Likes = message["likes"]?.Value<int>() ?? reacted.Likes;
+                    reacted.Dislikes = message["dislikes"]?.Value<int>() ?? reacted.Dislikes;
+                    reacted.Mine = Json.Str(message, "mine");
+                    Data.Touch();
+                }
+                break;
             case "bank":
                 Data.Bank = new BankInfo
                 {
@@ -900,6 +929,16 @@ public class PhoneRuntime : MonoBehaviour
     public void SubmitScore(string game, int score)
     {
         relay.Send(new JObject { ["type"] = "game_score", ["game"] = game, ["score"] = score });
+    }
+
+    public void RequestMemes()
+    {
+        relay.Send(new JObject { ["type"] = "memes" });
+    }
+
+    public void ReactToMeme(int memeId, string reaction)
+    {
+        relay.Send(new JObject { ["type"] = "meme_react", ["memeId"] = memeId, ["reaction"] = reaction });
     }
 
     public void RequestBank()

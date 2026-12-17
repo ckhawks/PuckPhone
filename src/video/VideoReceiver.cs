@@ -51,7 +51,7 @@ public class VideoReceiver : IDisposable
         {
             return;
         }
-        PeerMode = frame[1] == (byte)PhoneCameraMode.Rear ? PhoneCameraMode.Rear : PhoneCameraMode.Selfie;
+        PeerMode = frame[1] <= (byte)PhoneCameraMode.Stick ? (PhoneCameraMode)frame[1] : PhoneCameraMode.Selfie;
         HasFrame = true;
         FrameNumber++;
         LastFrameAt = Time.unscaledTime;

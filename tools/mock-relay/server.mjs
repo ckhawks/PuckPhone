@@ -393,6 +393,11 @@ wss.on("connection", ws => {
         break;
       }
 
+      case "memes":
+        // Memes live in the puckstats database; the local relay has none.
+        send(ws, { type: "memes", memes: [] });
+        break;
+
       case "bank": {
         // Fake but stable numbers; the puckstats relay reads the real economy tables.
         const now = Date.now();
