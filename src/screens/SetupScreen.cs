@@ -131,6 +131,8 @@ public class SettingsScreen : PhoneScreen
 
         List();
         bool dnd = Phone.Config.doNotDisturb;
+        string myStatus = Phone.Social.MyStatus;
+        ListRow(Icons.Make(Glyph.Smile, 20, Ui.Amber), "Status", myStatus != "" ? myStatus : "Set a line your contacts see", "", () => View.Push(new StatusScreen(Phone)), "status");
         ListRow(Icons.Make(Glyph.Moon, 20, Ui.Purple), "Do Not Disturb", dnd ? "On: calls don't ring, texts are silent" : "Off", dnd ? "On" : "Off", () => Phone.ToggleDoNotDisturb(), "dnd");
         ListRow(null, "Change area", "Keep your digits, switch your letters", "", () => View.Push(new SetupScreen(Phone, true)));
         ListRow(null, "Blocked", Data.Blocked.Count == 0 ? "No one" : Data.Blocked.Count + " blocked", "", () => View.Push(new BlockedScreen(Phone)), "blocked");

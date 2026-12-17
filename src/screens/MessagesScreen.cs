@@ -10,11 +10,35 @@ public class MessagesScreen : PhoneScreen
 {
     public MessagesScreen(PhoneRuntime phone) : base(phone)
     {
+        phone.Social.Refresh();
     }
+
+    // Stories row on top (src/social): Left/Right along it, Down into the list below.
+    int storyCount;
+    int rememberedStory;
+    bool selectedOnce;
 
     protected override void Build()
     {
         Header("Messages");
+        ScrollView strip = new ScrollView(ScrollViewMode.Horizontal);
+        strip.pickingMode = PickingMode.Ignore;
+        strip.verticalScrollerVisibility = ScrollerVisibility.Hidden;
+        strip.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
+        strip.style.flexShrink = 0;
+        strip.style.height = 86;
+        strip.style.marginBottom = 4;
+        strip.contentContainer.style.flexDirection = FlexDirection.Row;
+        strip.contentContainer.style.paddingLeft = 8;
+        strip.contentContainer.style.paddingRight = 8;
+        Root.Add(strip);
+        storyCount = StoryUi.BuildStrip(Phone, strip, AddItem);
+        if (!selectedOnce)
+        {
+            // Open on "New message" as before, not on the stories row.
+            selectedOnce = true;
+            Select(storyCount);
+        }
         List();
 
         VisualElement compose = Ui.Box();
@@ -48,6 +72,33 @@ public class MessagesScreen : PhoneScreen
                 dot.style.backgroundColor = Ui.Blue;
                 row.Insert(0, dot);
             }
+        }
+    }
+
+    public override void Navigate(Nav direction)
+    {
+        int index = SelectedIndex;
+        bool onStories = index < storyCount;
+        if (onStories && direction == Nav.Left)
+        {
+            MoveTo(index - 1);
+        }
+        else if (onStories && direction == Nav.Right)
+        {
+            MoveTo(index + 1 < storyCount ? index + 1 : index);
+        }
+        else if (onStories && direction == Nav.Down)
+        {
+            rememberedStory = index;
+            MoveTo(storyCount);
+        }
+        else if (index == storyCount && direction == Nav.Up)
+        {
+            MoveTo(Mathf.Clamp(rememberedStory, 0, storyCount - 1));
+        }
+        else if (!onStories)
+        {
+            base.Navigate(direction);
         }
     }
 
@@ -110,6 +161,14 @@ public class ThreadScreen : PhoneScreen
         header.Add(name);
         string sub = contact.Number + "  ·  " + contact.Presence();
         header.Add(Ui.Label(sub, 10, Ui.Muted));
+        if (contact.StatusText != "")
+        {
+            Label note = Ui.Label(contact.StatusText, 10, Ui.Text);
+            note.style.unityFontStyleAndWeight = FontStyle.Italic;
+            note.style.marginTop = 2;
+            note.style.maxWidth = 240;
+            header.Add(note);
+        }
         Root.Add(header);
         Label error = ErrorLine();
         if (error != null)

@@ -113,3 +113,86 @@ public class QuickReplyTests
         Assert.Equal(replies.Count, new HashSet<string>(replies).Count);
     }
 }
+
+public class SocialTextTests
+{
+    [Theory]
+    [InlineData("  Celly\nloading   ", "Celly loading")]
+    [InlineData("\t\t", "")]
+    [InlineData(null, "")]
+    [InlineData("Top shelf only", "Top shelf only")]
+    public void CleansStatus(string input, string expected)
+    {
+        Assert.Equal(expected, SocialText.Clean(input, SocialText.MAX_STATUS));
+    }
+
+    [Fact]
+    public void CapsLength()
+    {
+        Assert.Equal(60, SocialText.Clean(new string('x', 200), SocialText.MAX_STATUS).Length);
+        // A cut that lands on a space does not leave it dangling.
+        Assert.Equal("abc", SocialText.Clean("abc def", 4));
+    }
+
+    [Fact]
+    public void IdeasFitTheLimit()
+    {
+        foreach (string idea in SocialText.StatusIdeas)
+        {
+            Assert.True(idea.Length <= SocialText.MAX_STATUS, idea);
+            Assert.Equal(idea, SocialText.Clean(idea, SocialText.MAX_STATUS));
+        }
+    }
+
+    [Fact]
+    public void Remaining()
+    {
+        Assert.Equal("21h left", SocialText.Remaining(22 * 3600_000L - 1, 0));
+        Assert.Equal("40m left", SocialText.Remaining(40 * 60_000L, 0));
+        Assert.Equal("1m left", SocialText.Remaining(5, 0));
+    }
+}
+
+public class StoryOrderTests
+{
+    static Story S(string id, string owner, long at, bool seen = false, long expires = 1_000_000)
+    {
+        return new Story { Id = id, SteamId = owner, At = at, ExpiresAt = expires, Seen = seen };
+    }
+
+    [Fact]
+    public void GroupsDropsExpiredAndHidden()
+    {
+        List<Story> stories = new List<Story>
+        {
+            S("a2", "ann", 20),
+            S("a1", "ann", 10),
+            S("b1", "ben", 15, expires: 50),
+            S("c1", "cat", 30),
+        };
+        var groups = StoryOrder.ByOwner(stories, 100, id => id != "cat");
+        Assert.Single(groups);
+        Assert.Equal(new[] { "a1", "a2" }, groups["ann"].ConvertAll(s => s.Id));
+    }
+
+    [Fact]
+    public void UnseenFirstThenNewest()
+    {
+        List<Story> stories = new List<Story>
+        {
+            S("a1", "ann", 10, seen: true),
+            S("b1", "ben", 5),
+            S("c1", "cat", 30, seen: true),
+            S("d1", "dan", 8),
+        };
+        var owners = StoryOrder.Owners(StoryOrder.ByOwner(stories, 0));
+        Assert.Equal(new[] { "dan", "ben", "cat", "ann" }, owners);
+    }
+
+    [Fact]
+    public void StartsAtFirstUnseen()
+    {
+        Assert.Equal(1, StoryOrder.StartIndex(new List<Story> { S("1", "a", 1, true), S("2", "a", 2), S("3", "a", 3) }));
+        Assert.Equal(0, StoryOrder.StartIndex(new List<Story> { S("1", "a", 1, true), S("2", "a", 2, true) }));
+    }
+}

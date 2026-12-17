@@ -17,6 +17,8 @@ public class PhoneRuntime : MonoBehaviour
     public PhoneEmotes Emotes { get; private set; }
     public RinkPresence Rink { get; private set; }
     public PhoneAvatars Avatars { get; private set; }
+    // Status line and stories (src/social).
+    public PhoneSocial Social { get; private set; }
     float nextStateCheck;
     string lastStateSent = "";
     string rinkServer = "";
@@ -55,6 +57,7 @@ public class PhoneRuntime : MonoBehaviour
         View = new PhoneView(this);
         relay = new RelayClient(Config.relayUrl);
         relay.Start();
+        Social = new PhoneSocial(this, message => relay.Send(message));
         authInitAt = Time.unscaledTime + 1f;
         Plugin.Log($"Relay: {Config.relayUrl}");
         LogKeyConflicts();
@@ -112,6 +115,7 @@ public class PhoneRuntime : MonoBehaviour
         CallVoice?.Dispose();
         Game?.Dispose();
         Avatars?.Dispose();
+        Social?.Dispose();
         View?.Dispose();
         if (Instance == this)
         {
@@ -710,6 +714,18 @@ public class PhoneRuntime : MonoBehaviour
                 break;
             case "welcome":
                 OnWelcome(message);
+                Social.OnWelcome(message);
+                break;
+            case "status":
+            case "stories":
+            case "story_new":
+            case "story_posted":
+            case "story":
+            case "story_gone":
+            case "story_deleted":
+            case "story_view":
+            case "story_viewers":
+                Social.Handle(type, message);
                 break;
             case "me":
                 Data.MyNumber = Json.Str(message, "number");
@@ -985,6 +1001,7 @@ public class PhoneRuntime : MonoBehaviour
                 }
                 break;
             case "error":
+                Social.Handle(type, message);
                 Data.LastError = Json.Str(message, "message");
                 if (Json.Str(message, "code") == "auth_unavailable")
                 {
