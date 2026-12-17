@@ -645,6 +645,30 @@ public class PhoneRuntime : MonoBehaviour
                 }
                 OnMessage(Json.ParseMessage(message["message"]));
                 break;
+            case "chat_history":
+                Data.Chat.Clear();
+                foreach (JToken line in message["messages"] as JArray ?? new JArray())
+                {
+                    Data.Chat.Add(ParseChat(line));
+                }
+                Data.Touch();
+                break;
+            case "chat":
+                ChatLine chatLine = ParseChat(message["message"]);
+                if (!Data.Blocked.ContainsKey(chatLine.From))
+                {
+                    Data.Chat.Add(chatLine);
+                    if (Data.Chat.Count > 100)
+                    {
+                        Data.Chat.RemoveAt(0);
+                    }
+                    if (!View.IsChatVisible && chatLine.From != Data.MySteamId)
+                    {
+                        Data.ChatUnread++;
+                    }
+                    Data.Touch();
+                }
+                break;
             case "memes":
                 Data.Memes = new System.Collections.Generic.List<Meme>();
                 foreach (JToken m in message["memes"] as JArray ?? new JArray())
@@ -929,6 +953,33 @@ public class PhoneRuntime : MonoBehaviour
     public void SubmitScore(string game, int score)
     {
         relay.Send(new JObject { ["type"] = "game_score", ["game"] = game, ["score"] = score });
+    }
+
+    static ChatLine ParseChat(JToken token)
+    {
+        return new ChatLine
+        {
+            Id = Json.Str(token, "id"),
+            From = Json.Str(token, "from"),
+            Name = Json.Str(token, "name"),
+            Number = Json.Str(token, "number"),
+            Body = Json.Str(token, "body"),
+            At = token?["at"]?.Type == JTokenType.Integer ? (long)token["at"] : 0,
+        };
+    }
+
+    public void RequestChat()
+    {
+        relay.Send(new JObject { ["type"] = "chat_history" });
+    }
+
+    public void SendChat(string body)
+    {
+        body = body?.Trim() ?? "";
+        if (body != "" && SendOrComplain(new JObject { ["type"] = "chat_send", ["body"] = body.Length > 200 ? body.Substring(0, 200) : body }))
+        {
+            Audio.Send();
+        }
     }
 
     public void RequestMemes()

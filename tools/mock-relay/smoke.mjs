@@ -177,6 +177,12 @@ check((await b.next("reported")).steamId === "76561190000000001", "report accept
 b.send({ type: "unblock", steamId: "76561190000000001" });
 check((await b.next("unblocked")).steamId === "76561190000000001", "unblock confirmed");
 
+a.send({ type: "chat_send", body: "hello everyone badword" });
+const heard = await b.next("chat");
+check(heard.message.body.startsWith("hello everyone"), "global chat reaches other players");
+b.send({ type: "chat_history" });
+check((await b.next("chat_history")).messages.length >= 1, "chat history on open");
+
 b.ws.close();
 await wait(200);
 const off = a.inbox.filter(m => m.type === "contact" && m.contact.steamId === "76561190000000002").pop();

@@ -266,6 +266,8 @@ public class PhoneView : IDisposable
         toastUntil = Time.unscaledTime + 4f;
     }
 
+    public bool IsChatVisible => isOpen && Top is ChatScreen && phone.Data.Call.Phase == CallPhase.None;
+
     public bool IsThreadVisible(string peer)
     {
         return isOpen && Top is ThreadScreen thread && thread.Peer == peer && phone.Data.Call.Phase == CallPhase.None;

@@ -18,7 +18,7 @@ public class HomeScreen : PhoneScreen
 
     protected override void Build()
     {
-        clock = Ui.Label(Ui.Clock(), 64, Color.white);
+        clock = Ui.Label(Ui.Clock(), 50, Color.white);
         clock.style.unityTextAlign = TextAnchor.MiddleCenter;
         clock.style.marginTop = 10;
         Root.Add(clock);
@@ -27,7 +27,7 @@ public class HomeScreen : PhoneScreen
         status.style.unityTextAlign = TextAnchor.MiddleCenter;
         status.style.marginLeft = 16;
         status.style.marginRight = 16;
-        status.style.marginBottom = 26;
+        status.style.marginBottom = 16;
         Root.Add(status);
 
         VisualElement grid = Ui.Box();
@@ -44,6 +44,7 @@ public class HomeScreen : PhoneScreen
         App(grid, "Maps", Glyph.Pin, "#5aa8ff", "#2563eb", 0, () => View.Push(new ComingSoonScreen(Phone, "Maps", "See which servers your contacts are on, with live scores.")));
         App(grid, "Bank", Glyph.Bank, "#2fbf71", "#127a4a", 0, () => View.Push(new BankScreen(Phone)));
         App(grid, "Lane Dash", Glyph.Game, "#ff7a59", "#e0368a", 0, () => View.Push(new DashScreen(Phone)));
+        App(grid, "Chat", Glyph.Chat, "#7b6cff", "#4b38d6", Data.ChatUnread, () => View.Push(new ChatScreen(Phone)));
         App(grid, "Memes", Glyph.Smile, "#ffcf4a", "#f08a24", 0, () => View.Push(new MemesScreen(Phone)));
         App(grid, "Piano", Glyph.Piano, "#f4f4f6", "#b9bcc6", 0, () => View.Push(new PianoScreen(Phone)));
         App(grid, "Settings", Glyph.Gear, "#9aa3b0", "#5d6672", 0, () => View.Push(new SettingsScreen(Phone)));
@@ -65,7 +66,7 @@ public class HomeScreen : PhoneScreen
         VisualElement cell = Ui.Box();
         cell.style.width = Length.Percent(33.33f);
         cell.style.alignItems = Align.Center;
-        cell.style.marginBottom = 18;
+        cell.style.marginBottom = 12;
 
         VisualElement tile = Ui.Box();
         Ui.Size(tile, 58, 58);

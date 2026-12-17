@@ -42,6 +42,16 @@ public class Meme
     public string Mine = "";
 }
 
+public class ChatLine
+{
+    public string Id;
+    public string From;
+    public string Name;
+    public string Number;
+    public string Body;
+    public long At;
+}
+
 public class RecentCall
 {
     public string PeerSteamId;
@@ -76,6 +86,9 @@ public class PhoneData
     public readonly Dictionary<string, Contact> ServerPeople = new Dictionary<string, Contact>();
     public bool ServerPeopleLoaded;
     public BankInfo Bank = new BankInfo();
+    // Global chat, oldest first, capped at 100. ChatUnread counts lines since the app was last open.
+    public readonly List<ChatLine> Chat = new List<ChatLine>();
+    public int ChatUnread;
     public List<Meme> Memes;
     public readonly Dictionary<string, Leaderboard> Leaderboards = new Dictionary<string, Leaderboard>();
     public readonly List<RecentCall> Recents = new List<RecentCall>();

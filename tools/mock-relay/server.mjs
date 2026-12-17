@@ -393,6 +393,23 @@ wss.on("connection", ws => {
         break;
       }
 
+      case "chat_history":
+        send(ws, { type: "chat_history", messages: (db.chat ?? []).filter(m => !hasBlocked(me, m.from) && !hasBlocked(m.from, me)).slice(-50) });
+        break;
+
+      case "chat_send": {
+        const body = String(message.body || "").replace(/[ -]/g, " ").trim().slice(0, 200);
+        if (!body || !user.number) break;
+        const line = { id: crypto.randomUUID(), from: me, name: user.name, number: user.number, body, at: Date.now() };
+        db.chat ??= [];
+        db.chat.push(line);
+        if (db.chat.length > 100) db.chat.splice(0, db.chat.length - 100);
+        for (const id of sockets.keys()) {
+          if (!hasBlocked(id, me) && !hasBlocked(me, id)) sendTo(id, { type: "chat", message: line });
+        }
+        break;
+      }
+
       case "memes":
         // Memes live in the puckstats database; the local relay has none.
         send(ws, { type: "memes", memes: [] });
