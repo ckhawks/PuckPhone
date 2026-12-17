@@ -138,6 +138,15 @@ b.send({ type: "presence", server: { key: "", name: "" }, status: "away", name: 
 const away = await a.next("contact");
 check(away.contact.status === "away" && away.contact.name === "Bobby", "status and name updates reach contacts");
 
+b.send({ type: "game_score", game: "lane_dash", score: 120 });
+await b.next("leaderboard");
+a.send({ type: "game_score", game: "lane_dash", score: 80 });
+const board = await a.next("leaderboard");
+check(board.friends.length === 2 && board.friends[0].score === 120 && board.global[0].score === 120, "leaderboard ranks friends and global");
+a.send({ type: "game_score", game: "lane_dash", score: 10 });
+const board2 = await a.next("leaderboard");
+check(board2.friends.find(r => r.steamId === "76561190000000001").score === 80, "lower score does not replace your best");
+
 b.ws.close();
 await wait(200);
 const off = a.inbox.filter(m => m.type === "contact" && m.contact.steamId === "76561190000000002").pop();

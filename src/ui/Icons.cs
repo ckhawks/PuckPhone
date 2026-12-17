@@ -17,6 +17,7 @@ public enum Glyph
     Answer,
     Swap,
     Mic,
+    Game,
 }
 
 // Vector glyphs drawn with Painter2D in a 24x24 box, scaled to the element size.
@@ -140,6 +141,20 @@ public static class Icons
                 p.BeginPath();
                 p.Arc(P(12, 13.5f, s), 3.4f * s, Angle.Degrees(200), Angle.Degrees(500));
                 p.Stroke();
+                break;
+            case Glyph.Game:
+                // A controller: body, d-pad and two buttons.
+                RoundRect(p, 2, 7, 20, 11, 5.5f, s);
+                p.Fill();
+                p.fillColor = new Color(0.12f, 0.12f, 0.16f, 1f);
+                RoundRect(p, 5.5f, 11.5f, 6, 2, 0.8f, s);
+                p.Fill();
+                RoundRect(p, 7.5f, 9.5f, 2, 6, 0.8f, s);
+                p.Fill();
+                Circle(p, 16, 11, 1.4f, s);
+                p.Fill();
+                Circle(p, 18.5f, 13.8f, 1.4f, s);
+                p.Fill();
                 break;
             case Glyph.Mic:
                 RoundRect(p, 9, 2.5f, 6, 11, 3, s);

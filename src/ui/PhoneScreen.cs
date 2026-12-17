@@ -140,7 +140,7 @@ public abstract class PhoneScreen
         }
     }
 
-    public void Activate()
+    public virtual void Activate()
     {
         if (selected >= 0 && selected < items.Count)
         {

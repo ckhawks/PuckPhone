@@ -3,12 +3,27 @@ using System.Linq;
 
 namespace PuckPhone;
 
+public class ScoreEntry
+{
+    public string SteamId;
+    public string Name;
+    public int Score;
+}
+
+public class Leaderboard
+{
+    public List<ScoreEntry> Friends = new List<ScoreEntry>();
+    public List<ScoreEntry> Global = new List<ScoreEntry>();
+}
+
 public class RecentCall
 {
     public string PeerSteamId;
     public bool Outgoing;
     public bool Missed;
     public float Seconds;
+    // Unix ms when the call started.
+    public long At;
 }
 
 // Everything the relay has told us. Screens read from here and rebuild when Revision changes.
@@ -30,6 +45,7 @@ public class PhoneData
     // Players on my server who have PuckPhone, by steamId, from the last lookup.
     public readonly Dictionary<string, Contact> ServerPeople = new Dictionary<string, Contact>();
     public bool ServerPeopleLoaded;
+    public readonly Dictionary<string, Leaderboard> Leaderboards = new Dictionary<string, Leaderboard>();
     public readonly List<RecentCall> Recents = new List<RecentCall>();
     public CallState Call = new CallState { Phase = CallPhase.None };
     // Last error from the relay, shown on the screen that caused it.

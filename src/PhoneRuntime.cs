@@ -529,6 +529,9 @@ public class PhoneRuntime : MonoBehaviour
                 }
                 OnMessage(Json.ParseMessage(message["message"]));
                 break;
+            case "leaderboard":
+                OnLeaderboard(message);
+                break;
             case "missed_call":
                 OnMissedCall(message);
                 break;
@@ -645,6 +648,7 @@ public class PhoneRuntime : MonoBehaviour
                     Outgoing = token["outgoing"]?.Type == JTokenType.Boolean && (bool)token["outgoing"],
                     Missed = token["missed"]?.Type == JTokenType.Boolean && (bool)token["missed"],
                     Seconds = token["seconds"]?.Type == JTokenType.Integer ? (int)token["seconds"] : 0,
+                    At = token["at"]?.Type == JTokenType.Integer ? (long)token["at"] : 0,
                 });
             }
         }
@@ -710,6 +714,45 @@ public class PhoneRuntime : MonoBehaviour
         View.ShowCall();
     }
 
+    public void SubmitScore(string game, int score)
+    {
+        relay.Send(new JObject { ["type"] = "game_score", ["game"] = game, ["score"] = score });
+    }
+
+    public void RequestLeaderboard(string game)
+    {
+        relay.Send(new JObject { ["type"] = "leaderboard", ["game"] = game });
+    }
+
+    void OnLeaderboard(JObject message)
+    {
+        Leaderboard board = new Leaderboard
+        {
+            Friends = ParseScores(message["friends"]),
+            Global = ParseScores(message["global"]),
+        };
+        Data.Leaderboards[Json.Str(message, "game")] = board;
+        Data.Touch();
+    }
+
+    static System.Collections.Generic.List<ScoreEntry> ParseScores(JToken array)
+    {
+        var list = new System.Collections.Generic.List<ScoreEntry>();
+        if (array is JArray items)
+        {
+            foreach (JToken item in items)
+            {
+                list.Add(new ScoreEntry
+                {
+                    SteamId = Json.Str(item, "steamId"),
+                    Name = Json.Str(item, "name"),
+                    Score = item["score"]?.Type == JTokenType.Integer ? (int)item["score"] : 0,
+                });
+            }
+        }
+        return list;
+    }
+
     // Someone called while we were on another call. The relay told them we were busy.
     void OnMissedCall(JObject message)
     {
@@ -718,7 +761,7 @@ public class PhoneRuntime : MonoBehaviour
         {
             Data.RememberStranger(Json.ParseContact(contactJson));
         }
-        Data.Recents.Insert(0, new RecentCall { PeerSteamId = from, Outgoing = false, Missed = true, Seconds = 0 });
+        Data.Recents.Insert(0, new RecentCall { PeerSteamId = from, Outgoing = false, Missed = true, Seconds = 0, At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
         Data.Touch();
         Audio.Receive();
         View.Notify("Missed call", Data.ContactOrStranger(from).Name + " called while you were busy");
@@ -737,6 +780,7 @@ public class PhoneRuntime : MonoBehaviour
             Outgoing = !call.WasIncoming,
             Missed = call.Phase == CallPhase.Incoming && !declinedByMe,
             Seconds = seconds,
+            At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
         });
         if (Data.Recents.Count > 30)
         {

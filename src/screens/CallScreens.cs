@@ -18,47 +18,74 @@ public class FaceTimeScreen : PhoneScreen
         ErrorLine();
         List();
 
-        HashSet<string> shown = new HashSet<string>();
-        if (Data.Recents.Count > 0)
+        VisualElement plus = Ui.Box();
+        Ui.Size(plus, 36, 36);
+        Ui.Radius(plus, 18);
+        plus.style.backgroundColor = Ui.SurfaceRaised;
+        plus.style.alignItems = Align.Center;
+        plus.style.justifyContent = Justify.Center;
+        plus.Add(Icons.Make(Glyph.Video, 18, Ui.Green));
+        ListRow(plus, "New call", "Pick a contact", "", () => View.Push(new CallPickerScreen(Phone)), "new-call");
+
+        // Every call as its own entry, newest first, like a phone's call log.
+        if (Data.Recents.Count == 0)
         {
-            Section("Recent");
-            foreach (RecentCall recent in Data.Recents.Take(8))
+            Empty("No calls yet.");
+            return;
+        }
+        Section("Recent");
+        int index = 0;
+        foreach (RecentCall recent in Data.Recents)
+        {
+            Contact contact = Data.ContactOrStranger(recent.PeerSteamId);
+            string kind = recent.Missed ? "Missed" : recent.Outgoing ? "Outgoing" : "Incoming";
+            string detail = kind + (recent.Seconds > 0 ? "  ·  " + Ui.Duration(recent.Seconds) : "");
+            string when = recent.At > 0 ? MessagesScreen.Ago(recent.At) : "";
+            string peer = recent.PeerSteamId;
+            VisualElement row = ListRow(CallIcon(recent), contact.Name, detail, when, () => Phone.StartCall(peer), "call:" + index++);
+            if (recent.Missed)
             {
-                if (!shown.Add(recent.PeerSteamId))
-                {
-                    continue;
-                }
-                Contact contact = Data.ContactOrStranger(recent.PeerSteamId);
-                string detail = recent.Missed
-                    ? "Missed"
-                    : (recent.Outgoing ? "Outgoing" : "Incoming") + (recent.Seconds > 0 ? ", " + Ui.Duration(recent.Seconds) : "");
-                ListRow(Ui.Avatar(contact.SteamId, contact.Name, 36), contact.Name, detail, "", () => Phone.StartCall(recent.PeerSteamId), "recent:" + recent.PeerSteamId);
-                if (recent.Missed && LastSubtitle != null)
+                row.Query<Label>().First().style.color = Ui.Red;
+                if (LastSubtitle != null)
                 {
                     LastSubtitle.style.color = Ui.Red;
                 }
             }
         }
+    }
 
-        List<Contact> rest = Data.Contacts.Values
-            .Where(c => !shown.Contains(c.SteamId))
-            .OrderByDescending(c => c.Online)
-            .ThenBy(c => c.Name, System.StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (rest.Count > 0)
+    // Arrow in a circle: up-right for outgoing, down-left for incoming, red when missed.
+    static VisualElement CallIcon(RecentCall recent)
+    {
+        Color color = recent.Missed ? Ui.Red : recent.Outgoing ? Ui.Green : Ui.Blue;
+        VisualElement circle = Ui.Box();
+        Ui.Size(circle, 36, 36);
+        Ui.Radius(circle, 18);
+        circle.style.backgroundColor = new Color(color.r, color.g, color.b, 0.16f);
+        circle.style.alignItems = Align.Center;
+        circle.style.justifyContent = Justify.Center;
+        VisualElement arrow = Ui.Box();
+        Ui.Size(arrow, 16, 16);
+        bool outgoing = recent.Outgoing;
+        arrow.generateVisualContent += context =>
         {
-            Section("Contacts");
-            foreach (Contact contact in rest)
-            {
-                VisualElement avatar = Ui.Avatar(contact.SteamId, contact.Name, 36);
-                Ui.AddStatusDot(avatar, contact, 10);
-                ListRow(avatar, contact.Name, contact.Presence(), "", () => Phone.StartCall(contact.SteamId), contact.SteamId);
-            }
-        }
-        if (shown.Count == 0 && rest.Count == 0)
-        {
-            Empty("Add a contact first, then call them here.");
-        }
+            Painter2D p = context.painter2D;
+            p.strokeColor = color;
+            p.lineWidth = 2.2f;
+            p.lineCap = LineCap.Round;
+            p.lineJoin = LineJoin.Round;
+            Vector2 from = outgoing ? new Vector2(3, 13) : new Vector2(13, 3);
+            Vector2 to = outgoing ? new Vector2(13, 3) : new Vector2(3, 13);
+            p.BeginPath();
+            p.MoveTo(from);
+            p.LineTo(to);
+            p.MoveTo(to + (outgoing ? new Vector2(-7, 0) : new Vector2(7, 0)));
+            p.LineTo(to);
+            p.LineTo(to + (outgoing ? new Vector2(0, 7) : new Vector2(0, -7)));
+            p.Stroke();
+        };
+        circle.Add(arrow);
+        return circle;
     }
 
     void Section(string title)
@@ -69,6 +96,42 @@ public class FaceTimeScreen : PhoneScreen
         label.style.marginBottom = 4;
         label.style.marginLeft = 10;
         Scroll.Add(label);
+    }
+}
+
+// Pick who to FaceTime, online first.
+public class CallPickerScreen : PhoneScreen
+{
+    public CallPickerScreen(PhoneRuntime phone) : base(phone)
+    {
+    }
+
+    protected override void Build()
+    {
+        Header("New call");
+        ErrorLine();
+        List();
+        List<Contact> contacts = Data.Contacts.Values
+            .OrderByDescending(c => c.Online && !c.Away)
+            .ThenByDescending(c => c.Online)
+            .ThenBy(c => c.Name, System.StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (contacts.Count == 0)
+        {
+            Empty("Add a contact first, then call them here.");
+            return;
+        }
+        foreach (Contact contact in contacts)
+        {
+            VisualElement avatar = Ui.Avatar(contact.SteamId, contact.Name, 36);
+            Ui.AddStatusDot(avatar, contact, 10);
+            string steamId = contact.SteamId;
+            ListRow(avatar, contact.Name, contact.Presence(), "", () =>
+            {
+                View.Pop();
+                Phone.StartCall(steamId);
+            }, steamId);
+        }
     }
 }
 

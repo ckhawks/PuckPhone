@@ -312,6 +312,22 @@ wss.on("connection", ws => {
         break;
       }
 
+      case "game_score": {
+        const game = String(message.game || "");
+        const score = Number(message.score);
+        if (!GAMES.has(game) || !Number.isInteger(score) || score < 0) break;
+        db.scores ??= {};
+        const key = `${game}:${me}`;
+        db.scores[key] = Math.max(db.scores[key] ?? 0, Math.min(score, 1_000_000));
+        save();
+        sendLeaderboard(ws, me, game);
+        break;
+      }
+
+      case "leaderboard":
+        if (GAMES.has(String(message.game || ""))) sendLeaderboard(ws, me, String(message.game));
+        break;
+
       case "typing": {
         const to = String(message.to || "");
         if (db.users[to]) {
@@ -409,6 +425,22 @@ wss.on("connection", ws => {
     }
   }
 });
+
+// ---- Games ----
+
+const GAMES = new Set(["lane_dash"]);
+
+// Your contacts and you, plus the global top 10.
+function sendLeaderboard(ws, me, game) {
+  const scores = db.scores ?? {};
+  const row = (steamId, score) => ({ steamId, name: db.users[steamId]?.name || "Someone", score });
+  const all = Object.entries(scores)
+    .filter(([key]) => key.startsWith(game + ":"))
+    .map(([key, score]) => row(key.slice(game.length + 1), score))
+    .sort((a, b) => b.score - a.score);
+  const friendIds = new Set([me, ...(db.users[me]?.contacts ?? [])]);
+  send(ws, { type: "leaderboard", game, friends: all.filter(r => friendIds.has(r.steamId)), global: all.slice(0, 10) });
+}
 
 // ---- Video ----
 
