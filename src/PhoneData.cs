@@ -25,12 +25,22 @@ public class PhoneData
     public readonly Dictionary<string, Contact> People = new Dictionary<string, Contact>();
     public readonly Dictionary<string, List<TextMessage>> Threads = new Dictionary<string, List<TextMessage>>();
     public readonly Dictionary<string, int> Unread = new Dictionary<string, int>();
+    // Peer -> Time.unscaledTime when their "typing" indicator expires.
+    public readonly Dictionary<string, float> TypingUntil = new Dictionary<string, float>();
+    // Players on my server who have PuckPhone, by steamId, from the last lookup.
+    public readonly Dictionary<string, Contact> ServerPeople = new Dictionary<string, Contact>();
+    public bool ServerPeopleLoaded;
     public readonly List<RecentCall> Recents = new List<RecentCall>();
     public CallState Call = new CallState { Phase = CallPhase.None };
     // Last error from the relay, shown on the screen that caused it.
     public string LastError = "";
 
     public bool HasNumber => MyNumber != "";
+
+    public bool IsTyping(string peer)
+    {
+        return TypingUntil.TryGetValue(peer, out float until) && until > UnityEngine.Time.unscaledTime;
+    }
     public int TotalUnread => Unread.Values.Sum();
 
     public void Touch()

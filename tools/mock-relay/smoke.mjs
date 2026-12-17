@@ -105,6 +105,13 @@ await a.next("call_ringing");
 await a.next("call_active", 6000);
 check(true, "Test Buddy answers calls");
 
+a.send({ type: "typing", to: "76561190000000002", on: true });
+check((await b.next("typing")).on === true, "typing indicator forwarded");
+
+a.send({ type: "lookup_players", steamIds: ["76561190000000002", "76561199999999999"] });
+const found = await a.next("players");
+check(found.players.length === 1 && found.players[0].number === mb.number, "server lookup returns only players with numbers");
+
 b.ws.close();
 await wait(200);
 const off = a.inbox.filter(m => m.type === "contact" && m.contact.steamId === "76561190000000002").pop();

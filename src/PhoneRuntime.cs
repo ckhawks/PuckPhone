@@ -115,7 +115,61 @@ public class PhoneRuntime : MonoBehaviour
             relay.Send(new JObject { ["type"] = "hangup", ["callId"] = Data.Call.Id ?? "" });
             FinishCall("No answer");
         }
+        ExpireTyping();
         View.Tick();
+    }
+
+    readonly System.Collections.Generic.List<string> expiredTyping = new System.Collections.Generic.List<string>();
+
+    void ExpireTyping()
+    {
+        expiredTyping.Clear();
+        foreach (var pair in Data.TypingUntil)
+        {
+            if (pair.Value <= Time.unscaledTime)
+            {
+                expiredTyping.Add(pair.Key);
+            }
+        }
+        foreach (string peer in expiredTyping)
+        {
+            Data.TypingUntil.Remove(peer);
+        }
+        if (expiredTyping.Count > 0)
+        {
+            Data.Touch();
+        }
+    }
+
+    // Asks the relay which players on this server have a PuckPhone number.
+    public void LookupServerPeople()
+    {
+        JArray ids = new JArray();
+        foreach (Player player in PlayerRegistry.GetPlayers())
+        {
+            if (player == null || player.IsBot || player.IsLocalPlayer || string.IsNullOrEmpty(player.SteamId))
+            {
+                continue;
+            }
+            ids.Add(player.SteamId);
+        }
+        if (ids.Count == 0)
+        {
+            Data.ServerPeople.Clear();
+            Data.ServerPeopleLoaded = true;
+            Data.Touch();
+            return;
+        }
+        relay.Send(new JObject { ["type"] = "lookup_players", ["steamIds"] = ids });
+    }
+
+    // Tells the peer we opened or closed the typing box, for their "..." bubble.
+    public void SetTyping(string to, bool on)
+    {
+        if (!string.IsNullOrEmpty(to))
+        {
+            relay.Send(new JObject { ["type"] = "typing", ["to"] = to, ["on"] = on });
+        }
     }
 
     void TrySendHello()
@@ -312,6 +366,32 @@ public class PhoneRuntime : MonoBehaviour
                 }
                 OnMessage(Json.ParseMessage(message["message"]));
                 break;
+            case "players":
+                Data.ServerPeople.Clear();
+                if (message["players"] is JArray found)
+                {
+                    foreach (JToken token in found)
+                    {
+                        Contact person = Json.ParseContact(token);
+                        Data.ServerPeople[person.SteamId] = person;
+                    }
+                }
+                Data.ServerPeopleLoaded = true;
+                Data.Touch();
+                break;
+            case "typing":
+                string typer = Json.Str(message, "from");
+                if (message["on"]?.Type == JTokenType.Boolean && (bool)message["on"])
+                {
+                    // Expires on its own in case the "off" never arrives.
+                    Data.TypingUntil[typer] = Time.unscaledTime + 8f;
+                }
+                else
+                {
+                    Data.TypingUntil.Remove(typer);
+                }
+                Data.Touch();
+                break;
             case "call_ringing":
                 if (Data.Call.Phase == CallPhase.Outgoing && string.IsNullOrEmpty(Data.Call.Id))
                 {
@@ -389,6 +469,10 @@ public class PhoneRuntime : MonoBehaviour
     {
         bool incoming = text.From != Data.MySteamId;
         string peer = incoming ? text.From : text.To;
+        if (incoming)
+        {
+            Data.TypingUntil.Remove(peer);
+        }
         Data.AddMessage(peer, text);
         if (!incoming)
         {

@@ -200,6 +200,25 @@ public static class Ui
         return avatar;
     }
 
+    // New-message entrance: grows from its tail corner with a small overshoot and fades in.
+    public static void PopIn(VisualElement element, bool fromRight)
+    {
+        element.style.transformOrigin = new TransformOrigin(Length.Percent(fromRight ? 100 : 0), Length.Percent(100));
+        element.style.opacity = 0;
+        element.style.scale = new Scale(new Vector2(0.6f, 0.6f));
+        var animation = element.experimental.animation.Start(0f, 1f, 260, (target, t) =>
+        {
+            const float c1 = 1.5f;
+            const float c3 = c1 + 1f;
+            float back = 1f + c3 * Mathf.Pow(t - 1f, 3) + c1 * Mathf.Pow(t - 1f, 2);
+            float scale = Mathf.LerpUnclamped(0.6f, 1f, back);
+            target.style.scale = new Scale(new Vector2(scale, scale));
+            target.style.opacity = Mathf.Clamp01(t * 2.5f);
+            target.style.translate = new Translate(0, (1f - back) * 14f);
+        });
+        animation.easingCurve = x => x;
+    }
+
     public static string Clock()
     {
         return DateTime.Now.ToString("H:mm");

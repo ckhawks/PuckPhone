@@ -54,6 +54,18 @@ public class ContactsScreen : PhoneScreen
             });
         });
 
+        if (mode == ContactsMode.Browse)
+        {
+            VisualElement people = Ui.Box();
+            Ui.Size(people, 36, 36);
+            Ui.Radius(people, 18);
+            people.style.backgroundColor = Ui.SurfaceRaised;
+            people.style.alignItems = Align.Center;
+            people.style.justifyContent = Justify.Center;
+            people.Add(Icons.Make(Glyph.Person, 18, Ui.Blue));
+            ListRow(people, "People on this server", "Add players who have PuckPhone", "", () => View.Push(new ServerPeopleScreen(Phone)), "server-people");
+        }
+
         List<Contact> contacts = Data.Contacts.Values
             .OrderByDescending(c => c.Online)
             .ThenBy(c => c.Name, System.StringComparer.OrdinalIgnoreCase)

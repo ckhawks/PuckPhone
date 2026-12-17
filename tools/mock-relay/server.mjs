@@ -189,7 +189,9 @@ function botReceive(message) {
       return;
     }
     const line = BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)];
-    setTimeout(() => deliverMessage(BOT_ID, from, line), 1200 + Math.random() * 1500);
+    // Show the "..." bubble for a bit before replying.
+    setTimeout(() => sendTo(from, { type: "typing", from: BOT_ID, on: true }), 500);
+    setTimeout(() => deliverMessage(BOT_ID, from, line), 2000 + Math.random() * 1500);
   }
   if (message.type === "call_incoming") {
     // Pick up after a few rings.
@@ -280,6 +282,23 @@ wss.on("connection", ws => {
           return;
         }
         deliverMessage(me, to, body);
+        break;
+      }
+
+      case "lookup_players": {
+        const ids = Array.isArray(message.steamIds) ? message.steamIds.slice(0, 64).map(String) : [];
+        const players = ids
+          .filter(id => db.users[id]?.number && id !== me)
+          .map(contactJson);
+        send(ws, { type: "players", players });
+        break;
+      }
+
+      case "typing": {
+        const to = String(message.to || "");
+        if (db.users[to]) {
+          sendTo(to, { type: "typing", from: me, on: !!message.on });
+        }
         break;
       }
 

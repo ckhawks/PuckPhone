@@ -79,6 +79,9 @@ public class ThreadScreen : PhoneScreen
     List<string> replies;
     int repliesForCount = -1;
     ScrollView bubbles;
+    // Messages at or past this index are new since the last build and pop in. -1 on first build.
+    int animateFrom = -1;
+    VisualElement typingBubble;
 
     public ThreadScreen(PhoneRuntime phone, string peer) : base(phone)
     {
@@ -125,8 +128,25 @@ public class ThreadScreen : PhoneScreen
         int start = Math.Max(0, thread.Count - 40);
         for (int i = start; i < thread.Count; i++)
         {
-            bubbles.Add(Bubble(thread[i], i > start && thread[i - 1].From == thread[i].From));
+            VisualElement bubble = Bubble(thread[i], i > start && thread[i - 1].From == thread[i].From);
+            bubbles.Add(bubble);
+            if (animateFrom >= 0 && i >= animateFrom)
+            {
+                Ui.PopIn(bubble, thread[i].From == Data.MySteamId);
+            }
         }
+        bool wasTyping = typingBubble != null;
+        typingBubble = null;
+        if (Data.IsTyping(Peer))
+        {
+            typingBubble = TypingBubble();
+            bubbles.Add(typingBubble);
+            if (!wasTyping)
+            {
+                Ui.PopIn(typingBubble, false);
+            }
+        }
+        animateFrom = thread.Count;
         if (thread.Count == 0)
         {
             Label empty = Ui.Label("Say something.", 12, Ui.Muted);
@@ -168,12 +188,13 @@ public class ThreadScreen : PhoneScreen
         Scroll.contentContainer.style.paddingRight = 8;
         sheet.Add(Scroll);
 
+        // Typing comes first and is selected by default; canned replies are one Down away.
+        ReplyRow("Type message...", "", () => View.BeginTyping("Message " + contact.Name, typed => Phone.SendText(Peer, typed), Peer), Ui.Blue);
         foreach (string reply in replies)
         {
             string text = reply;
             ReplyRow(text, "", () => Phone.SendText(Peer, text));
         }
-        ReplyRow("Type message...", "", () => View.BeginTyping("Message " + contact.Name, typed => Phone.SendText(Peer, typed)), Ui.Muted);
         ReplyRow("FaceTime " + contact.Name, "", () => Phone.StartCall(Peer), Ui.Green);
     }
 
@@ -195,6 +216,41 @@ public class ThreadScreen : PhoneScreen
             element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
             label.style.color = on ? Color.white : color ?? Ui.Text;
         });
+    }
+
+    // Three dots that bounce in turn while the other person types.
+    VisualElement TypingBubble()
+    {
+        VisualElement bubble = Ui.Row(4);
+        bubble.style.alignSelf = Align.FlexStart;
+        bubble.style.marginTop = 7;
+        Ui.Padding(bubble, 11, 13);
+        Ui.Radius(bubble, 17, 17, 17, 5);
+        bubble.style.backgroundColor = Ui.IncomingBubble;
+        for (int i = 0; i < 3; i++)
+        {
+            VisualElement dot = Ui.Box();
+            Ui.Size(dot, 7, 7);
+            Ui.Radius(dot, 3.5f);
+            dot.style.backgroundColor = Ui.Muted;
+            bubble.Add(dot);
+        }
+        return bubble;
+    }
+
+    public override void Tick()
+    {
+        if (typingBubble == null)
+        {
+            return;
+        }
+        float t = Time.unscaledTime * 6f;
+        for (int i = 0; i < typingBubble.childCount; i++)
+        {
+            float wave = Mathf.Max(0f, Mathf.Sin(t - i * 0.9f));
+            typingBubble[i].style.translate = new Translate(0, -3f * wave);
+            typingBubble[i].style.opacity = 0.45f + 0.55f * wave;
+        }
     }
 
     VisualElement Bubble(TextMessage message, bool sameSenderAsPrevious)

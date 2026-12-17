@@ -55,6 +55,7 @@ public class PhoneView : IDisposable
     bool typeCaretOn = true;
     float backspaceRepeatAt;
     Action<string> typeSubmit;
+    string typeTo;
 
     public PhoneView(PhoneRuntime phone)
     {
@@ -298,10 +299,13 @@ public class PhoneView : IDisposable
     // The typing box draws its own text and reads characters straight from the keyboard.
     // A UI Toolkit TextField never gets keyboard focus here: the game only routes key events to
     // its panel while one of its own views has focus.
-    public void BeginTyping(string placeholder, Action<string> submit)
+    // typingTo: the thread peer to show a "..." bubble to while the box is open.
+    public void BeginTyping(string placeholder, Action<string> submit, string typingTo = null)
     {
         CancelTyping();
         typeSubmit = submit;
+        typeTo = typingTo;
+        phone.SetTyping(typeTo, true);
         typeText.Clear();
         typePlaceholder = placeholder;
         typeBox = Ui.Abs(Ui.Box(), left: 10, right: 10, bottom: 18);
@@ -471,6 +475,8 @@ public class PhoneView : IDisposable
         }
         typing = false;
         typingEndedFrame = Time.frameCount;
+        phone.SetTyping(typeTo, false);
+        typeTo = null;
         if (typingKeyboard != null)
         {
             typingKeyboard.onTextInput -= OnTextInput;
