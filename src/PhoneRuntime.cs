@@ -186,6 +186,7 @@ public class PhoneRuntime : MonoBehaviour
             lastSentFrameBytes = frame.Length;
         }
         Video.LogStats(lastSentFrameBytes);
+        CallVoice.LogStats();
     }
 
     void LateUpdate()

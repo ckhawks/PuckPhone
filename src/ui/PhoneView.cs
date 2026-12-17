@@ -734,9 +734,18 @@ public class PhoneView : IDisposable
             || keyboard.rightArrowKey.wasPressedThisFrame;
     }
 
+    int barsState = -1;
+    string lastPose = "";
+
+    // Only touch styles when something changed; setting them every frame forces a redraw.
     void UpdateBars()
     {
         bool connected = phone.Data.Connected;
+        if (barsState == (connected ? 1 : 0))
+        {
+            return;
+        }
+        barsState = connected ? 1 : 0;
         for (int i = 0; i < statusBars.childCount; i++)
         {
             float alpha = connected ? 1f : i == 0 ? 1f : 0.3f;
@@ -765,6 +774,14 @@ public class PhoneView : IDisposable
         toastSlide = Mathf.MoveTowards(toastSlide, toastVisible ? 0f : 1f, dt * 5f);
 
         bool anything = openProgress > 0f || toastSlide < 1f;
+        // Nothing moved since last frame: leave every style alone.
+        bool bannerMoving = bannerSlide < 1f || (isOpen && bannerUntil > Time.unscaledTime);
+        string pose = $"{anything}|{openProgress:0.0000}|{toastSlide:0.0000}|{scale:0.0000}|{phone.Config.leftSide}|{bannerMoving}";
+        if (pose == lastPose && !bannerMoving)
+        {
+            return;
+        }
+        lastPose = pose;
         overlay.style.display = anything ? DisplayStyle.Flex : DisplayStyle.None;
         if (!anything)
         {

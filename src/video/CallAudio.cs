@@ -18,12 +18,31 @@ public class CallAudio : IDisposable
     public static CallAudio Active { get; private set; }
 
     public bool Muted;
+
+    // Timings for the log, to find what stalls a call if it ever lags again.
+    class Stats
+    {
+        public int Sent;
+        public int Received;
+        public int Restarts;
+        public double MaxStartMs;
+        public double MaxReadMs;
+        public double MaxDecompressMs;
+        public float Since;
+    }
+
+    readonly Stats stats = new Stats();
+    readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
     // 0..1, smoothed, for the meters on the call screen.
     public float IncomingLevel { get; private set; }
     public float OutgoingLevel { get; private set; }
 
     readonly ConcurrentQueue<byte[]> outgoing = new ConcurrentQueue<byte[]>();
-    readonly ConcurrentQueue<float> playback = new ConcurrentQueue<float>();
+    // Decoded voice waiting to play. One writer (main thread), one reader (audio thread):
+    // a fixed ring buffer, not a queue of individual samples, which was heavy enough to lag.
+    float[] ring;
+    volatile int ringWrite;
+    volatile int ringRead;
     readonly GameObject audioObject;
     readonly AudioSource source;
     readonly uint sampleRate;
@@ -47,6 +66,7 @@ public class CallAudio : IDisposable
         Active = this;
         sampleRate = SteamManager.IsInitialized ? Math.Max(SteamUser.GetVoiceOptimalSampleRate(), 11025u) : 24000u;
         decompressBuffer = new byte[sampleRate * 2];
+        ring = new float[sampleRate];
         float dt = 1f / sampleRate;
         float hpRc = 1f / (2f * Mathf.PI * 120f);
         float lpRc = 1f / (2f * Mathf.PI * 6500f);
@@ -95,6 +115,7 @@ public class CallAudio : IDisposable
         frame[0] = FRAME_KIND_VOICE;
         Buffer.BlockCopy(compressed, 0, frame, 1, (int)length);
         outgoing.Enqueue(frame);
+        stats.Sent++;
         outgoingPeak = Mathf.Max(outgoingPeak, LevelOf(compressed, length));
     }
 
@@ -121,13 +142,18 @@ public class CallAudio : IDisposable
                 EVoiceResult state = SteamUser.GetAvailableVoice(out uint _);
                 if (!startedRecording || state == EVoiceResult.k_EVoiceResultNotRecording)
                 {
+                    watch.Restart();
                     SteamUser.StartVoiceRecording();
+                    stats.MaxStartMs = System.Math.Max(stats.MaxStartMs, watch.Elapsed.TotalMilliseconds);
+                    stats.Restarts++;
                     startedRecording = true;
                     nextRecordingCheck = Time.unscaledTime + 2f;
                 }
             }
             // Read through the game's wrapper so the patch forwards it like any other read.
+            watch.Restart();
             SteamVoice.ReadVoice(out byte[] _);
+            stats.MaxReadMs = System.Math.Max(stats.MaxReadMs, watch.Elapsed.TotalMilliseconds);
         }
 
         float dt = Time.unscaledDeltaTime;
@@ -145,34 +171,66 @@ public class CallAudio : IDisposable
         }
         byte[] compressed = new byte[frame.Length - 1];
         Buffer.BlockCopy(frame, 1, compressed, 0, compressed.Length);
+        watch.Restart();
         EVoiceResult result = SteamUser.DecompressVoice(compressed, (uint)compressed.Length, decompressBuffer, (uint)decompressBuffer.Length, out uint written, sampleRate);
+        stats.MaxDecompressMs = System.Math.Max(stats.MaxDecompressMs, watch.Elapsed.TotalMilliseconds);
         if (result != EVoiceResult.k_EVoiceResultOK)
         {
             return;
         }
-        // Cap the backlog to half a second so a burst cannot build up lag.
-        int max = (int)sampleRate / 2;
+        // Cap the backlog to half a second so a burst cannot build up delay.
+        int capacity = ring.Length;
+        int write = ringWrite;
+        int buffered = (write - ringRead + capacity) % capacity;
+        int room = capacity / 2 - buffered;
         float peak = 0;
-        for (int i = 0; i + 1 < written; i += 2)
+        for (int i = 0; i + 1 < written && room > 0; i += 2, room--)
         {
             short sample = (short)(decompressBuffer[i] | (decompressBuffer[i + 1] << 8));
             float value = sample / 32768f;
             peak = Mathf.Max(peak, Mathf.Abs(value));
-            if (playback.Count < max)
-            {
-                playback.Enqueue(value);
-            }
+            ring[write] = value;
+            write = (write + 1) % capacity;
         }
+        ringWrite = write;
         incomingPeak = Mathf.Max(incomingPeak, peak);
+        stats.Received++;
+    }
+
+    public void LogStats()
+    {
+        if (Time.unscaledTime - stats.Since < 10f)
+        {
+            return;
+        }
+        if (stats.Since > 0)
+        {
+            Plugin.Log($"Voice: {stats.Sent} sent, {stats.Received} received, mic starts {stats.Restarts}, slowest start {stats.MaxStartMs:0.0} ms, read {stats.MaxReadMs:0.0} ms, decompress {stats.MaxDecompressMs:0.0} ms, {sampleRate} Hz");
+        }
+        stats.Sent = 0;
+        stats.Received = 0;
+        stats.Restarts = 0;
+        stats.MaxStartMs = 0;
+        stats.MaxReadMs = 0;
+        stats.MaxDecompressMs = 0;
+        stats.Since = Time.unscaledTime;
     }
 
     // Audio thread.
     void OnAudioRead(float[] data)
     {
         float peak = 0;
+        int capacity = ring.Length;
+        int read = ringRead;
+        int write = ringWrite;
         for (int i = 0; i < data.Length; i++)
         {
-            float x = playback.TryDequeue(out float value) ? value : 0f;
+            float x = 0f;
+            if (read != write)
+            {
+                x = ring[read];
+                read = (read + 1) % capacity;
+            }
             // Light voice band: drop rumble and harsh highs, like party chat.
             float hp = hpAlpha * (hpPrevOut + x - hpPrevIn);
             hpPrevIn = x;
@@ -181,6 +239,7 @@ public class CallAudio : IDisposable
             data[i] = Mathf.Clamp(lpPrev * 1.15f, -1f, 1f);
             peak = Mathf.Max(peak, Mathf.Abs(data[i]));
         }
+        ringRead = read;
         callbackLevel = peak;
     }
 
