@@ -10,6 +10,8 @@
     <Compile Include="..\src\PhoneNumber.cs" Link="PhoneNumber.cs" />
     <Compile Include="..\src\camera\PhotoMath.cs" Link="PhotoMath.cs" />
     <Compile Include="..\src\social\SocialModel.cs" Link="SocialModel.cs" />
+    <Compile Include="..\src\games\IdleEconomy.cs" Link="IdleEconomy.cs" />
+    <Compile Include="..\src\games\ZamSnake.cs" Link="ZamSnake.cs" />
   </ItemGroup>
 
   <ItemGroup>
