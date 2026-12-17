@@ -29,9 +29,14 @@ public class VideoCapture : IDisposable
     public const byte FRAME_KIND_VIDEO = 1;
 
     public PhoneCameraMode Mode = PhoneCameraMode.Selfie;
+    // Lens zoom on top of each mode's own field of view; below 1 is wide angle.
+    public float Zoom = 1f;
     // 0..1 voice level of the local player, to animate the head while talking.
     public System.Func<float> TalkLevel;
     public RenderTexture Preview => texture;
+    public GameObject GameObject => cameraObject;
+    // The render pipeline refused or threw; nothing will render again.
+    public bool Failed => renderFailed;
 
     readonly PhoneConfig config;
     readonly GameObject cameraObject;
@@ -50,15 +55,16 @@ public class VideoCapture : IDisposable
     double encodeMsTotal;
     float statsLoggedAt;
 
-    public VideoCapture(PhoneConfig config)
+    // The Camera app uses its own instance with a larger preview and no encoding.
+    public VideoCapture(PhoneConfig config, int width = WIDTH, int height = HEIGHT, string name = "PuckPhoneCamera")
     {
         this.config = config;
-        cameraObject = new GameObject("PuckPhoneCamera");
+        cameraObject = new GameObject(name);
         UnityEngine.Object.DontDestroyOnLoad(cameraObject);
         camera = cameraObject.AddComponent<Camera>();
         camera.enabled = false;
-        texture = new RenderTexture(WIDTH, HEIGHT, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
-        texture.name = "PuckPhoneCamera";
+        texture = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        texture.name = name;
         texture.Create();
         statsLoggedAt = Time.unscaledTime;
     }
@@ -89,7 +95,7 @@ public class VideoCapture : IDisposable
             return;
         }
         nextFrameAt = Time.unscaledTime + 1f / Mathf.Clamp(config.videoFps, 1f, 20f);
-        if (!Render())
+        if (!Render(texture))
         {
             return;
         }
@@ -97,7 +103,51 @@ public class VideoCapture : IDisposable
         AsyncGPUReadback.Request(texture, 0, TextureFormat.RGBA32, OnReadback);
     }
 
-    bool Render()
+    // Viewfinder only: renders into Preview at the given rate, no readback.
+    public bool PreviewTick(float fps)
+    {
+        if (renderFailed || Time.unscaledTime < nextFrameAt)
+        {
+            return false;
+        }
+        nextFrameAt = Time.unscaledTime + 1f / Mathf.Max(1f, fps);
+        return Render(texture);
+    }
+
+    // One still at a larger size, read back synchronously. Rows are bottom-up RGBA, sRGB.
+    public byte[] CapturePhoto(int width, int height)
+    {
+        RenderTexture shot = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        Texture2D read = null;
+        RenderTexture previous = RenderTexture.active;
+        try
+        {
+            photo = true;
+            if (!Render(shot))
+            {
+                return null;
+            }
+            RenderTexture.active = shot;
+            read = new Texture2D(width, height, TextureFormat.RGBA32, false);
+            read.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+            return read.GetRawTextureData<byte>().ToArray();
+        }
+        finally
+        {
+            photo = false;
+            RenderTexture.active = previous;
+            camera.targetTexture = texture;
+            RenderTexture.ReleaseTemporary(shot);
+            if (read != null)
+            {
+                UnityEngine.Object.Destroy(read);
+            }
+        }
+    }
+
+    bool photo;
+
+    bool Render(RenderTexture target)
     {
         Camera gameCamera = GameCamera();
         if (gameCamera == null)
@@ -108,7 +158,8 @@ public class VideoCapture : IDisposable
         // Match the game's camera (culling, clear, post-processing), then place our own.
         camera.CopyFrom(gameCamera);
         camera.enabled = false;
-        camera.targetTexture = texture;
+        camera.targetTexture = target;
+        camera.ResetAspect();
         camera.depth = gameCamera.depth - 1;
         CopyUrpSettings(gameCamera);
 
@@ -117,7 +168,8 @@ public class VideoCapture : IDisposable
         if (Mode == PhoneCameraMode.Selfie && body == null && LockerRoomHead() is Transform lockerHead)
         {
             PlaceMenuSelfie(lockerHead, gameCamera.transform);
-            return Submit();
+            ApplyZoom();
+            return Submit(target);
         }
         bool selfie = Mode == PhoneCameraMode.Selfie && body != null;
         MeshRendererHider hider = selfie ? body.MeshRendererHider : null;
@@ -174,22 +226,13 @@ public class VideoCapture : IDisposable
             camera.fieldOfView = gameCamera.fieldOfView;
         }
 
+        ApplyZoom();
         try
         {
-            RenderPipeline.StandardRequest request = new RenderPipeline.StandardRequest { destination = texture };
-            if (!RenderPipeline.SupportsRenderRequest(camera, request))
+            if (!Submit(target))
             {
-                renderFailed = true;
-                Plugin.LogError("This render pipeline does not support render requests; video is off.");
                 return false;
             }
-            RenderPipeline.SubmitRenderRequest(camera, request);
-        }
-        catch (Exception e)
-        {
-            renderFailed = true;
-            Plugin.LogError($"Phone camera render failed, video is off: {e.Message}");
-            return false;
         }
         finally
         {
@@ -377,11 +420,19 @@ public class VideoCapture : IDisposable
         return head != null ? head.transform : lockerRoomPlayer.transform;
     }
 
-    bool Submit()
+    void ApplyZoom()
+    {
+        if (Mathf.Abs(Zoom - 1f) > 0.001f)
+        {
+            camera.fieldOfView = PhotoMath.ZoomedFov(camera.fieldOfView, Zoom);
+        }
+    }
+
+    bool Submit(RenderTexture target)
     {
         try
         {
-            RenderPipeline.StandardRequest request = new RenderPipeline.StandardRequest { destination = texture };
+            RenderPipeline.StandardRequest request = new RenderPipeline.StandardRequest { destination = target };
             if (!RenderPipeline.SupportsRenderRequest(camera, request))
             {
                 renderFailed = true;
@@ -409,7 +460,8 @@ public class VideoCapture : IDisposable
         }
         target.renderType = CameraRenderType.Base;
         target.renderPostProcessing = source.renderPostProcessing;
-        target.antialiasing = AntialiasingMode.None;
+        // A still is a single frame, so it can afford proper antialiasing.
+        target.antialiasing = photo ? AntialiasingMode.SubpixelMorphologicalAntiAliasing : AntialiasingMode.None;
         target.renderShadows = source.renderShadows;
         target.volumeLayerMask = source.volumeLayerMask;
         target.volumeTrigger = cameraObject.transform;
@@ -426,6 +478,8 @@ public class VideoCapture : IDisposable
         NativeArray<byte> data = request.GetData<byte>();
         byte[] pixels = data.ToArray();
         int quality = Mathf.Clamp(config.videoQuality, 10, 95);
+        int width = texture.width;
+        int height = texture.height;
         byte mode = (byte)Mode;
         Task.Run(() =>
         {
@@ -433,7 +487,7 @@ public class VideoCapture : IDisposable
             try
             {
                 // EncodeArrayToJPG is safe off the main thread.
-                byte[] jpg = ImageConversion.EncodeArrayToJPG(pixels, GraphicsFormat.R8G8B8A8_SRGB, WIDTH, HEIGHT, 0, quality);
+                byte[] jpg = ImageConversion.EncodeArrayToJPG(pixels, GraphicsFormat.R8G8B8A8_SRGB, (uint)width, (uint)height, 0, quality);
                 byte[] frame = new byte[jpg.Length + 2];
                 frame[0] = FRAME_KIND_VIDEO;
                 frame[1] = mode;

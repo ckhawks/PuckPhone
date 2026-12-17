@@ -20,6 +20,7 @@ public class PhoneAudio
     readonly AudioClip send;
     readonly AudioClip receive;
     readonly AudioClip hangup;
+    readonly AudioClip shutter;
     AudioClip ringtone;
 
     // The built-in ring, used for other players' phones in the rink (custom files stay local).
@@ -40,6 +41,7 @@ public class PhoneAudio
         send = Sweep("send", 600f, 1600f, 0.16f);
         receive = Tone("receive", new[] { 1046.5f, 1568f }, 0.11f, 0.0f, 14f);
         hangup = Tone("hangup", new[] { 660f, 440f }, 0.14f, 0.02f, 10f);
+        shutter = Shutter();
         ringtone = DefaultRingtone();
         DefaultRing = ringtone;
 
@@ -60,6 +62,7 @@ public class PhoneAudio
         }
     }
     public void Hangup() => uiSource.PlayOneShot(hangup);
+    public void ShutterClick() => uiSource.PlayOneShot(shutter, 1.6f);
 
     readonly System.Collections.Generic.Dictionary<int, AudioClip> notes = new System.Collections.Generic.Dictionary<int, AudioClip>();
 
@@ -205,6 +208,27 @@ public class PhoneAudio
             data[i] = (float)Math.Sin(phase) * envelope * 0.22f;
         }
         return Clip(name, data);
+    }
+
+    // Camera shutter: two short clicks of filtered noise (blades closing, then opening) over a
+    // low thump from the body.
+    static AudioClip Shutter()
+    {
+        float[] data = new float[(int)(RATE * 0.16f)];
+        System.Random random = new System.Random(7);
+        float low = 0;
+        for (int i = 0; i < data.Length; i++)
+        {
+            float t = (float)i / RATE;
+            float noise = (float)(random.NextDouble() * 2 - 1);
+            // One-pole low-pass keeps the clicks from sounding like hiss.
+            low += (noise - low) * 0.35f;
+            float first = Mathf.Exp(-t * 140f);
+            float second = t >= 0.06f ? Mathf.Exp(-(t - 0.06f) * 110f) * 0.8f : 0f;
+            float thump = Mathf.Sin(2 * Mathf.PI * 170f * t) * Mathf.Exp(-t * 45f) * 0.35f;
+            data[i] = (low * (first + second) * 0.9f + thump) * 0.5f;
+        }
+        return Clip("shutter", data);
     }
 
     // A soft mallet-like note: sine plus a quiet octave, fast attack, exponential decay.
