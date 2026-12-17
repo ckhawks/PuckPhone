@@ -438,7 +438,7 @@ wss.on("connection", ws => {
       case "decline": {
         const call = calls.get(message.callId);
         if (call && call.to === me) {
-          endCall(call, message.reason === "busy" ? "Busy" : "Declined", "Declined");
+          endCall(call, message.reason === "busy" ? "Busy" : message.reason === "dnd" ? "Do Not Disturb" : "Declined", "Declined");
         }
         break;
       }

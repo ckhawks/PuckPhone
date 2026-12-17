@@ -20,9 +20,7 @@ public sealed class RelayClient : IDisposable
 
     readonly ConcurrentQueue<JObject> inbox = new ConcurrentQueue<JObject>();
     readonly ConcurrentQueue<byte[]> binaryInbox = new ConcurrentQueue<byte[]>();
-    int pendingBinarySends;
     readonly ConcurrentQueue<string> logs = new ConcurrentQueue<string>();
-    readonly SemaphoreSlim sendLock = new SemaphoreSlim(1, 1);
     readonly CancellationTokenSource cts = new CancellationTokenSource();
     readonly string url;
     ClientWebSocket socket;
@@ -39,21 +37,61 @@ public sealed class RelayClient : IDisposable
         Task.Run(RunLoop);
     }
 
+    // Everything goes out through one queue and one sender, so order is kept (texts, typing,
+    // voice packets). Video is the exception: a new frame is dropped while one is still waiting.
+    readonly ConcurrentQueue<(byte[] data, WebSocketMessageType kind, bool video)> outbox = new ConcurrentQueue<(byte[], WebSocketMessageType, bool)>();
+    readonly SemaphoreSlim outboxSignal = new SemaphoreSlim(0);
+    int pendingVideo;
+
     // False when there is no open connection; the message is dropped, not queued.
     public bool Send(JObject message)
+    {
+        return Enqueue(Encoding.UTF8.GetBytes(message.ToString(Formatting.None)), WebSocketMessageType.Text, false);
+    }
+
+    public bool SendBinary(byte[] data)
+    {
+        if (Volatile.Read(ref pendingVideo) > 0)
+        {
+            return false;
+        }
+        return Enqueue(data, WebSocketMessageType.Binary, true);
+    }
+
+    // Voice packets: small and never dropped for backpressure.
+    public bool SendBinaryReliable(byte[] data)
+    {
+        return Enqueue(data, WebSocketMessageType.Binary, false);
+    }
+
+    bool Enqueue(byte[] data, WebSocketMessageType kind, bool video)
     {
         ClientWebSocket current = socket;
         if (current == null || current.State != WebSocketState.Open)
         {
             return false;
         }
-        byte[] bytes = Encoding.UTF8.GetBytes(message.ToString(Formatting.None));
-        Task.Run(async () =>
+        if (video)
         {
-            await sendLock.WaitAsync(cts.Token).ConfigureAwait(false);
+            Interlocked.Increment(ref pendingVideo);
+        }
+        outbox.Enqueue((data, kind, video));
+        outboxSignal.Release();
+        return true;
+    }
+
+    async Task SendLoop(ClientWebSocket ws)
+    {
+        while (!cts.IsCancellationRequested && ws.State == WebSocketState.Open)
+        {
+            await outboxSignal.WaitAsync(cts.Token).ConfigureAwait(false);
+            if (!outbox.TryDequeue(out (byte[] data, WebSocketMessageType kind, bool video) item))
+            {
+                continue;
+            }
             try
             {
-                await current.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, cts.Token).ConfigureAwait(false);
+                await ws.SendAsync(new ArraySegment<byte>(item.data), item.kind, true, cts.Token).ConfigureAwait(false);
             }
             catch (Exception e)
             {
@@ -61,71 +99,12 @@ public sealed class RelayClient : IDisposable
             }
             finally
             {
-                sendLock.Release();
+                if (item.video)
+                {
+                    Interlocked.Decrement(ref pendingVideo);
+                }
             }
-        });
-        return true;
-    }
-
-    // Video frames. Dropped instead of queued when the previous one has not gone out yet,
-    // so a slow connection lowers the frame rate rather than adding delay.
-    public bool SendBinary(byte[] data)
-    {
-        ClientWebSocket current = socket;
-        if (current == null || current.State != WebSocketState.Open)
-        {
-            return false;
         }
-        if (Interlocked.Increment(ref pendingBinarySends) > 1)
-        {
-            Interlocked.Decrement(ref pendingBinarySends);
-            return false;
-        }
-        Task.Run(async () =>
-        {
-            await sendLock.WaitAsync(cts.Token).ConfigureAwait(false);
-            try
-            {
-                await current.SendAsync(new ArraySegment<byte>(data), WebSocketMessageType.Binary, true, cts.Token).ConfigureAwait(false);
-            }
-            catch (Exception e)
-            {
-                logs.Enqueue($"Video send failed: {e.Message}");
-            }
-            finally
-            {
-                sendLock.Release();
-                Interlocked.Decrement(ref pendingBinarySends);
-            }
-        });
-        return true;
-    }
-
-    // Voice packets: small, never dropped for backpressure (unlike video).
-    public bool SendBinaryReliable(byte[] data)
-    {
-        ClientWebSocket current = socket;
-        if (current == null || current.State != WebSocketState.Open)
-        {
-            return false;
-        }
-        Task.Run(async () =>
-        {
-            await sendLock.WaitAsync(cts.Token).ConfigureAwait(false);
-            try
-            {
-                await current.SendAsync(new ArraySegment<byte>(data), WebSocketMessageType.Binary, true, cts.Token).ConfigureAwait(false);
-            }
-            catch (Exception e)
-            {
-                logs.Enqueue($"Voice send failed: {e.Message}");
-            }
-            finally
-            {
-                sendLock.Release();
-            }
-        });
-        return true;
     }
 
     // Main thread.
@@ -158,6 +137,7 @@ public sealed class RelayClient : IDisposable
                 backoffMs = 1000;
                 logs.Enqueue($"Connected to {url}");
                 inbox.Enqueue(new JObject { ["type"] = CONNECTED });
+                Task sender = Task.Run(() => SendLoop(ws));
                 await ReceiveLoop(ws).ConfigureAwait(false);
             }
             catch (Exception e) when (!cts.IsCancellationRequested)
@@ -171,6 +151,10 @@ public sealed class RelayClient : IDisposable
 
             bool wasOpen = socket == ws;
             socket = null;
+            while (outbox.TryDequeue(out _))
+            {
+            }
+            Interlocked.Exchange(ref pendingVideo, 0);
             ws.Dispose();
             if (wasOpen)
             {

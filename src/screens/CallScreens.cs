@@ -326,6 +326,8 @@ public class CallScreen : PhoneScreen
         return meter;
     }
 
+    static readonly Color MeterPeak = new Color(1f, 0.82f, 0.35f, 1f);
+
     static void SetMeter(VisualElement meter, float level)
     {
         if (meter == null)
@@ -333,11 +335,17 @@ public class CallScreen : PhoneScreen
             return;
         }
         int lit = Mathf.RoundToInt(Mathf.Clamp01(level) * meter.childCount);
+        // Same number of bars lit as last frame: nothing to restyle.
+        if (meter.userData is int shown && shown == lit)
+        {
+            return;
+        }
+        meter.userData = lit;
         for (int i = 0; i < meter.childCount; i++)
         {
             bool on = i < lit;
             meter[i].style.opacity = on ? 1f : 0.25f;
-            meter[i].style.backgroundColor = on ? (i >= meter.childCount - 1 ? Ui.Hex("#ffd25a") : Ui.Green) : Color.white;
+            meter[i].style.backgroundColor = on ? (i >= meter.childCount - 1 ? MeterPeak : Ui.Green) : Color.white;
         }
     }
 

@@ -41,6 +41,7 @@ public class VideoCapture : IDisposable
     bool renderFailed;
 
     // Stats for the log, so frame cost can be checked in game.
+    readonly object statsLock = new object();
     int framesEncoded;
     double encodeMsTotal;
     float statsLoggedAt;
@@ -298,8 +299,11 @@ public class VideoCapture : IDisposable
                 {
                 }
                 encoded.Enqueue(frame);
-                framesEncoded++;
-                encodeMsTotal += watch.Elapsed.TotalMilliseconds;
+                lock (statsLock)
+                {
+                    framesEncoded++;
+                    encodeMsTotal += watch.Elapsed.TotalMilliseconds;
+                }
             }
             catch
             {
@@ -314,13 +318,23 @@ public class VideoCapture : IDisposable
 
     public void LogStats(int bytesLastFrame)
     {
-        if (Time.unscaledTime - statsLoggedAt < 10f || framesEncoded == 0)
+        int frames;
+        double total;
+        lock (statsLock)
+        {
+            frames = framesEncoded;
+            total = encodeMsTotal;
+        }
+        if (Time.unscaledTime - statsLoggedAt < 10f || frames == 0)
         {
             return;
         }
-        Plugin.Log($"Video: {framesEncoded / (Time.unscaledTime - statsLoggedAt):0.0} fps sent, encode {encodeMsTotal / framesEncoded:0.0} ms avg, last frame {bytesLastFrame / 1024f:0.0} KB");
-        framesEncoded = 0;
-        encodeMsTotal = 0;
+        Plugin.Log($"Video: {frames / (Time.unscaledTime - statsLoggedAt):0.0} fps sent, encode {total / frames:0.0} ms avg, last frame {bytesLastFrame / 1024f:0.0} KB");
+        lock (statsLock)
+        {
+            framesEncoded = 0;
+            encodeMsTotal = 0;
+        }
         statsLoggedAt = Time.unscaledTime;
     }
 

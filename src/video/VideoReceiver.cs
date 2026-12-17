@@ -41,6 +41,10 @@ public class VideoReceiver : IDisposable
         {
             return;
         }
+        if (frame.Length > 64 * 1024 || !SaneJpegSize(frame, 2))
+        {
+            return;
+        }
         byte[] jpg = new byte[frame.Length - 2];
         Buffer.BlockCopy(frame, 2, jpg, 0, jpg.Length);
         if (!Texture.LoadImage(jpg, false))
@@ -52,6 +56,31 @@ public class VideoReceiver : IDisposable
         FrameNumber++;
         LastFrameAt = Time.unscaledTime;
         framesThisWindow++;
+    }
+
+    // Reads the frame size from the JPEG header (SOFn marker) so a peer cannot make us decode
+    // something huge. Our own frames are 240x320.
+    static bool SaneJpegSize(byte[] data, int start)
+    {
+        int i = start + 2;
+        while (i + 9 < data.Length)
+        {
+            if (data[i] != 0xFF)
+            {
+                return false;
+            }
+            byte marker = data[i + 1];
+            int length = (data[i + 2] << 8) | data[i + 3];
+            bool sof = marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
+            if (sof)
+            {
+                int height = (data[i + 5] << 8) | data[i + 6];
+                int width = (data[i + 7] << 8) | data[i + 8];
+                return width > 0 && height > 0 && width <= 640 && height <= 640;
+            }
+            i += 2 + length;
+        }
+        return false;
     }
 
     public void Tick()

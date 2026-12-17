@@ -16,9 +16,11 @@ public static class PhoneAuth
 {
     public static string Ticket { get; private set; }
     public static bool WillNeverHaveTicket { get; private set; }
+    public static bool NeedsRetry { get; private set; }
 
     static Callback<GetTicketForWebApiResponse_t> callback;
     static bool requested;
+    static HAuthTicket requestedHandle = HAuthTicket.Invalid;
     static PropertyInfo trlTicket;
     static bool trlChecked;
 
@@ -33,8 +35,11 @@ public static class PhoneAuth
         }
         if (!SteamManager.IsInitialized)
         {
+            // Not ready yet; PhoneRuntime calls Initialize again shortly.
+            NeedsRetry = true;
             return;
         }
+        NeedsRetry = false;
         if (GlobalStateManager.BackendConnectionPhase != BackendConnectionPhase.Disconnected)
         {
             WillNeverHaveTicket = true;
@@ -43,7 +48,7 @@ public static class PhoneAuth
         }
         callback = Callback<GetTicketForWebApiResponse_t>.Create(OnTicket);
         requested = true;
-        SteamUser.GetAuthTicketForWebApi("puckstats");
+        requestedHandle = SteamUser.GetAuthTicketForWebApi("puckstats");
         Plugin.Log("Requested a Steam ticket before the game logs in.");
     }
 
@@ -70,7 +75,7 @@ public static class PhoneAuth
     static void OnTicket(GetTicketForWebApiResponse_t response)
     {
         // Every ticket response comes here, including the game's own. Take only ours.
-        if (!requested || Ticket != null || response.m_eResult != EResult.k_EResultOK)
+        if (!requested || Ticket != null || response.m_eResult != EResult.k_EResultOK || response.m_hAuthTicket != requestedHandle)
         {
             return;
         }

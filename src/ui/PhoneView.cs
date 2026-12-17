@@ -45,6 +45,9 @@ public class PhoneView : IDisposable
     float toastUntil = -1;
     float toastSlide = 1f;
     int builtRevision = -1;
+    CallPhase builtCallPhase = CallPhase.None;
+    float lastRebuildAt;
+    string shownClock = "";
     string fontSource;
     UIManager uiManager;
     float nextManagerSearch;
@@ -555,9 +558,13 @@ public class PhoneView : IDisposable
         }
 
         PhoneData data = phone.Data;
-        if (data.Revision != builtRevision && isOpen)
+        bool callChanged = data.Call.Phase != builtCallPhase;
+        bool rebuildDue = callChanged || Time.unscaledTime - lastRebuildAt >= 0.15f;
+        if (data.Revision != builtRevision && isOpen && rebuildDue)
         {
             builtRevision = data.Revision;
+            builtCallPhase = data.Call.Phase;
+            lastRebuildAt = Time.unscaledTime;
             if (data.Call.Phase == CallPhase.None && callScreen != null)
             {
                 callScreen = null;
@@ -582,7 +589,12 @@ public class PhoneView : IDisposable
         }
         HandleInput();
         Visible?.Tick();
-        statusTime.text = Ui.Clock();
+        string clock = Ui.Clock();
+        if (clock != shownClock)
+        {
+            shownClock = clock;
+            statusTime.text = clock;
+        }
         DisplayStyle moon = phone.Config.doNotDisturb ? DisplayStyle.Flex : DisplayStyle.None;
         if (dndMoon.resolvedStyle.display != moon)
         {
@@ -789,6 +801,10 @@ public class PhoneView : IDisposable
         toastSlide = Mathf.MoveTowards(toastSlide, toastVisible ? 0f : 1f, dt * 5f);
 
         bool anything = openProgress > 0f || toastSlide < 1f;
+        if (!anything && !isOpen && lastPose == "hidden")
+        {
+            return;
+        }
         // Nothing moved since last frame: leave every style alone.
         bool bannerMoving = bannerSlide < 1f || (isOpen && bannerUntil > Time.unscaledTime);
         string pose = $"{anything}|{openProgress:0.0000}|{toastSlide:0.0000}|{scale:0.0000}|{phone.Config.leftSide}|{bannerMoving}";
@@ -796,7 +812,7 @@ public class PhoneView : IDisposable
         {
             return;
         }
-        lastPose = pose;
+        lastPose = anything ? pose : "hidden";
         overlay.style.display = anything ? DisplayStyle.Flex : DisplayStyle.None;
         if (!anything)
         {

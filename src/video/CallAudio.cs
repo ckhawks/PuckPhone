@@ -105,6 +105,10 @@ public class CallAudio : IDisposable
         {
             SteamUser.StopVoiceRecording();
         }
+        if (source != null && source.clip != null)
+        {
+            UnityEngine.Object.Destroy(source.clip);
+        }
         if (audioObject != null)
         {
             UnityEngine.Object.Destroy(audioObject);

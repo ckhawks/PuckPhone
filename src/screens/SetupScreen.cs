@@ -8,6 +8,17 @@ namespace PuckPhone;
 public class SetupScreen : PhoneScreen
 {
     public readonly bool IsChange;
+    string pendingTag;
+
+    // Leaves once the relay confirms the new number; a cooldown or other error stays on screen.
+    public override void Tick()
+    {
+        if (IsChange && pendingTag != null && PhoneNumber.Tag(Data.MyNumber) == pendingTag)
+        {
+            pendingTag = null;
+            View.Pop();
+        }
+    }
 
     public SetupScreen(PhoneRuntime phone, bool isChange) : base(phone)
     {
@@ -84,10 +95,7 @@ public class SetupScreen : PhoneScreen
                 return;
             }
             Phone.ChooseAreaCode(area.Tag);
-            if (IsChange)
-            {
-                View.Pop();
-            }
+            pendingTag = area.Tag;
         });
     }
 }

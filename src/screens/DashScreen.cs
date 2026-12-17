@@ -67,6 +67,8 @@ public class DashScreen : PhoneScreen
     float lastTime = -1;
     float flash;
     int best;
+    int shownScore = -1;
+    bool drawnOnce;
 
     public const string GAME_ID = "lane_dash";
 
@@ -259,7 +261,12 @@ public class DashScreen : PhoneScreen
             Step(dt);
         }
         flash = Mathf.Max(0, flash - dt * 3f);
-        field.MarkDirtyRepaint();
+        // Only redraw while something moves.
+        if (state == State.Playing || flash > 0 || !drawnOnce)
+        {
+            drawnOnce = true;
+            field.MarkDirtyRepaint();
+        }
     }
 
     void Step(float dt)
@@ -316,7 +323,12 @@ public class DashScreen : PhoneScreen
                     return;
             }
         }
-        scoreLabel.text = Score.ToString();
+        int score = Score;
+        if (score != shownScore)
+        {
+            shownScore = score;
+            scoreLabel.text = score.ToString();
+        }
     }
 
     // One row of trouble: at least one lane is always passable, and coins sit in a safe lane.

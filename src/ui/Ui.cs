@@ -92,6 +92,8 @@ public static class Ui
     {
         Label label = new Label(text);
         label.pickingMode = PickingMode.Ignore;
+        // Names and messages come from other players; never parse them as rich text tags.
+        label.enableRichText = false;
         label.style.fontSize = size;
         label.style.color = color;
         label.style.unityFontStyleAndWeight = weight;

@@ -27,6 +27,7 @@ public class PhoneRuntime : MonoBehaviour
     float nextPresenceCheck;
     float callEndedHideAt = -1;
     float authInitAt;
+    int authRetries;
     bool authInitDone;
     bool authFailed;
     float outgoingTimeoutAt = -1;
@@ -109,6 +110,12 @@ public class PhoneRuntime : MonoBehaviour
         {
             authInitDone = true;
             PhoneAuth.Initialize();
+            // Steam not ready yet: try again in a second, for up to 10 seconds.
+            if (PhoneAuth.NeedsRetry && authRetries++ < 10)
+            {
+                authInitDone = false;
+                authInitAt = Time.unscaledTime + 1f;
+            }
         }
         if (authInitDone)
         {
@@ -690,7 +697,12 @@ public class PhoneRuntime : MonoBehaviour
                 Data.Touch();
                 break;
             case "call_ringing":
-                if (Data.Call.Phase == CallPhase.Outgoing && string.IsNullOrEmpty(Data.Call.Id))
+                if (Data.Call.Phase != CallPhase.Outgoing)
+                {
+                    // We hung up before the relay confirmed the call; end it there too.
+                    relay.Send(new JObject { ["type"] = "hangup", ["callId"] = Json.Str(message, "callId") });
+                }
+                else if (string.IsNullOrEmpty(Data.Call.Id))
                 {
                     Data.Call.Id = Json.Str(message, "callId");
                     Data.Touch();
@@ -720,6 +732,12 @@ public class PhoneRuntime : MonoBehaviour
                 break;
             case "error":
                 Data.LastError = Json.Str(message, "message");
+                if (Json.Str(message, "code") == "auth_unavailable")
+                {
+                    // The relay could not reach Steam: say hello again on the next connection.
+                    helloSent = false;
+                    Data.LastError = "Sign-in is unavailable right now, retrying.";
+                }
                 if (Json.Str(message, "code") == "auth_failed")
                 {
                     // Retrying with the same ticket cannot work; stop until the game restarts.
