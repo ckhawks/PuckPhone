@@ -22,6 +22,8 @@ public enum Glyph
     Bank,
     Piano,
     Smile,
+    Heart,
+    Cross,
 }
 
 // Vector glyphs drawn with Painter2D in a 24x24 box, scaled to the element size.
@@ -189,6 +191,27 @@ public static class Icons
                     RoundRect(p, 6.6f + i * 4.4f, 6, 2.2f, 7, 0.5f, s);
                     p.Fill();
                 }
+                break;
+            case Glyph.Heart:
+                p.BeginPath();
+                p.MoveTo(P(12, 20.5f, s));
+                p.BezierCurveTo(P(5, 15.5f, s), P(2, 12, s), P(2, 8.2f, s));
+                p.BezierCurveTo(P(2, 5, s), P(4.5f, 3, s), P(7.2f, 3, s));
+                p.BezierCurveTo(P(9.2f, 3, s), P(11, 4.2f, s), P(12, 6, s));
+                p.BezierCurveTo(P(13, 4.2f, s), P(14.8f, 3, s), P(16.8f, 3, s));
+                p.BezierCurveTo(P(19.5f, 3, s), P(22, 5, s), P(22, 8.2f, s));
+                p.BezierCurveTo(P(22, 12, s), P(19, 15.5f, s), P(12, 20.5f, s));
+                p.ClosePath();
+                p.Fill();
+                break;
+            case Glyph.Cross:
+                p.lineWidth = 3f * s;
+                p.BeginPath();
+                p.MoveTo(P(5.5f, 5.5f, s));
+                p.LineTo(P(18.5f, 18.5f, s));
+                p.MoveTo(P(18.5f, 5.5f, s));
+                p.LineTo(P(5.5f, 18.5f, s));
+                p.Stroke();
                 break;
             case Glyph.Bank:
                 // Roof, three columns, base.

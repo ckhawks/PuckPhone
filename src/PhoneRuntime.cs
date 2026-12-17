@@ -17,6 +17,7 @@ public class PhoneRuntime : MonoBehaviour
     public PhoneEmotes Emotes { get; private set; }
     public RinkPresence Rink { get; private set; }
     public PhoneAvatars Avatars { get; private set; }
+    public PhoneDating Dating { get; private set; }
     float nextStateCheck;
     string lastStateSent = "";
     string rinkServer = "";
@@ -53,6 +54,7 @@ public class PhoneRuntime : MonoBehaviour
         Rink = new RinkPresence(Audio.DefaultRing);
         Avatars = new PhoneAvatars(() => Data.Touch(), AvatarWanted);
         View = new PhoneView(this);
+        Dating = new PhoneDating(this, SendOrComplain);
         relay = new RelayClient(Config.relayUrl);
         relay.Start();
         authInitAt = Time.unscaledTime + 1f;
@@ -1010,6 +1012,10 @@ public class PhoneRuntime : MonoBehaviour
                     FinishCall(Data.LastError);
                 }
                 Data.Touch();
+                break;
+            default:
+                // Linemate: dating_* messages.
+                Dating.Handle(message);
                 break;
         }
     }
