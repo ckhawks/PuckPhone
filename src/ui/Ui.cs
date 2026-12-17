@@ -187,12 +187,17 @@ public static class Ui
     }
 
     public static readonly Color Amber = new Color(1f, 0.74f, 0.2f, 1f);
+    public static readonly Color Purple = new Color(0.69f, 0.55f, 1f, 1f);
 
     public static Color StatusColor(Contact contact)
     {
         if (!contact.Online)
         {
             return Muted;
+        }
+        if (contact.DoNotDisturb)
+        {
+            return Purple;
         }
         return contact.Away ? Amber : Green;
     }

@@ -18,6 +18,7 @@ public enum Glyph
     Swap,
     Mic,
     Game,
+    Moon,
 }
 
 // Vector glyphs drawn with Painter2D in a 24x24 box, scaled to the element size.
@@ -154,6 +155,14 @@ public static class Icons
                 Circle(p, 16, 11, 1.4f, s);
                 p.Fill();
                 Circle(p, 18.5f, 13.8f, 1.4f, s);
+                p.Fill();
+                break;
+            case Glyph.Moon:
+                // Crescent: the outer circle's arc, then back along a smaller offset circle.
+                p.BeginPath();
+                p.Arc(P(12, 12, s), 9 * s, Angle.Degrees(-50), Angle.Degrees(230));
+                p.Arc(P(15.5f, 8.5f, s), 7 * s, Angle.Degrees(205), Angle.Degrees(-25), ArcDirection.CounterClockwise);
+                p.ClosePath();
                 p.Fill();
                 break;
             case Glyph.Mic:

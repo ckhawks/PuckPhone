@@ -38,6 +38,7 @@ public class PhoneRuntime : MonoBehaviour
         Config = PhoneConfig.Load();
         Data = new PhoneData();
         Audio = new PhoneAudio(this, Config.ringVolume);
+        Audio.Silent = Config.doNotDisturb;
         Game = new GameWatcher();
         Emotes = new PhoneEmotes(this, Config.emoteBaseUrl, () => Data.Touch());
         View = new PhoneView(this);
@@ -301,6 +302,10 @@ public class PhoneRuntime : MonoBehaviour
     // Away when idle for 5 minutes. Being in menus is shown as "In menus", not as away.
     string MyStatus()
     {
+        if (Config.doNotDisturb)
+        {
+            return "dnd";
+        }
         return Time.unscaledTime - lastInputAt > AWAY_AFTER_SECONDS ? "away" : "available";
     }
 
@@ -762,10 +767,26 @@ public class PhoneRuntime : MonoBehaviour
         View.Notify(Data.ContactOrStranger(peer).Name, text.Body);
     }
 
+    public void ToggleDoNotDisturb()
+    {
+        Config.doNotDisturb = !Config.doNotDisturb;
+        Config.Save();
+        Audio.Silent = Config.doNotDisturb;
+        Data.Touch();
+    }
+
     void OnIncomingCall(JObject message)
     {
         string from = Json.Str(message, "from");
         string callId = Json.Str(message, "callId");
+        if (Config.doNotDisturb)
+        {
+            // The relay normally stops these; this covers a race with turning DND on.
+            relay.Send(new JObject { ["type"] = "decline", ["callId"] = callId, ["reason"] = "dnd" });
+            Data.Recents.Insert(0, new RecentCall { PeerSteamId = from, Missed = true, At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+            Data.Touch();
+            return;
+        }
         if (Data.Call.Phase != CallPhase.None && Data.Call.Phase != CallPhase.Ended)
         {
             relay.Send(new JObject { ["type"] = "decline", ["callId"] = callId, ["reason"] = "busy" });

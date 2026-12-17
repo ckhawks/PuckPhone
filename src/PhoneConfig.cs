@@ -19,6 +19,8 @@ public class PhoneConfig
     public float phoneScale = 0.42f;
     public bool leftSide = false;
     public float ringVolume = 0.6f;
+    // Calls don't ring you and texts arrive silently.
+    public bool doNotDisturb = false;
 
     // FaceTime video.
     public float videoFps = 8f;
@@ -43,6 +45,19 @@ public class PhoneConfig
     }
 
     public static string Directory => Path.Combine(Path.GetDirectoryName(Application.dataPath), "config", "PuckPhone");
+
+    public void Save()
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(Directory);
+            File.WriteAllText(Path.Combine(Directory, "config.json"), JsonConvert.SerializeObject(this, Formatting.Indented));
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"Could not save config: {e.Message}");
+        }
+    }
 
     public static PhoneConfig Load()
     {

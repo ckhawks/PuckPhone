@@ -162,6 +162,12 @@ function startCall(from, to, ws) {
     send(ws, { type: "error", code: "call_failed", message: "Busy" });
     return;
   }
+  if (presence.get(to)?.status === "dnd") {
+    // Do Not Disturb: no ring; it shows in their recents as missed.
+    send(ws, { type: "error", code: "call_failed", message: "Do Not Disturb" });
+    sendTo(to, { type: "missed_call", from, contact: contactJson(from), at: Date.now() });
+    return;
+  }
   if (activeCallOf(to)) {
     // They are on another call: tell the caller, and let the callee know they missed one.
     send(ws, { type: "error", code: "call_failed", message: "Busy" });
@@ -247,7 +253,7 @@ wss.on("connection", ws => {
     const user = db.users[me];
     switch (message.type) {
       case "presence":
-        presence.set(me, { key: message.server?.key ?? "", name: message.server?.name ?? "", status: message.status === "away" ? "away" : "available" });
+        presence.set(me, { key: message.server?.key ?? "", name: message.server?.name ?? "", status: ["away", "dnd"].includes(message.status) ? message.status : "available" });
         if (typeof message.name === "string" && message.name.trim()) {
           user.name = message.name.trim().slice(0, 32);
           save();
@@ -419,7 +425,7 @@ wss.on("connection", ws => {
       sockets.set(steamId, new Set());
     }
     sockets.get(steamId).add(ws);
-    presence.set(steamId, { key: message.server?.key ?? "", name: message.server?.name ?? "", status: message.status === "away" ? "away" : "available" });
+    presence.set(steamId, { key: message.server?.key ?? "", name: message.server?.name ?? "", status: ["away", "dnd"].includes(message.status) ? message.status : "available" });
     console.log(`hello from ${user.name} (${steamId}) ${user.number || "(no number)"}`);
 
     send(ws, {

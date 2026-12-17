@@ -26,6 +26,7 @@ public class PhoneView : IDisposable
     readonly VisualElement statusBar;
     readonly Label statusTime;
     readonly VisualElement statusBars;
+    readonly VisualElement dndMoon;
     readonly VisualElement toast = Ui.Box();
     readonly VisualElement banner = Ui.Box();
     readonly Label bannerTitle;
@@ -104,7 +105,12 @@ public class PhoneView : IDisposable
         statusBar.Add(statusTime);
         statusBars = Ui.Row(2);
         statusBars.style.alignItems = Align.FlexEnd;
-        statusBar.Add(statusBars);
+        dndMoon = Icons.Make(Glyph.Moon, 13, new Color(0.69f, 0.55f, 1f, 1f));
+        dndMoon.style.marginRight = 6;
+        VisualElement right = Ui.Row();
+        right.Add(dndMoon);
+        right.Add(statusBars);
+        statusBar.Add(right);
         for (int i = 0; i < 4; i++)
         {
             VisualElement bar = Ui.Box();
@@ -237,6 +243,10 @@ public class PhoneView : IDisposable
     // Banner inside the phone when it is up, toast above its spot when it is down.
     public void Notify(string title, string text)
     {
+        if (phone.Config.doNotDisturb)
+        {
+            return;
+        }
         if (isOpen)
         {
             bannerTitle.text = title;
@@ -573,6 +583,11 @@ public class PhoneView : IDisposable
         HandleInput();
         Visible?.Tick();
         statusTime.text = Ui.Clock();
+        DisplayStyle moon = phone.Config.doNotDisturb ? DisplayStyle.Flex : DisplayStyle.None;
+        if (dndMoon.resolvedStyle.display != moon)
+        {
+            dndMoon.style.display = moon;
+        }
         UpdateBars();
         Animate();
     }

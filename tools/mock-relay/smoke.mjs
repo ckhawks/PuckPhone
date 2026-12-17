@@ -141,6 +141,12 @@ check((await b.next("missed_call")).from === "76561190000000001", "busy callee i
 b.send({ type: "hangup" });
 await b.next("call_ended");
 
+b.send({ type: "presence", server: { key: "", name: "" }, status: "dnd", name: "Bob" });
+await a.next("contact");
+a.send({ type: "call", to: "76561190000000002" });
+check((await a.next("error")).message === "Do Not Disturb", "calls to someone on Do Not Disturb do not ring");
+check((await b.next("missed_call")).from === "76561190000000001", "and show as missed for them");
+
 b.send({ type: "presence", server: { key: "", name: "" }, status: "away", name: "Bobby" });
 const away = await a.next("contact");
 check(away.contact.status === "away" && away.contact.name === "Bobby", "status and name updates reach contacts");

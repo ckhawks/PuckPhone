@@ -27,6 +27,7 @@ public class Contact
     public long LastSeen;
 
     public bool Away => Online && Status == "away";
+    public bool DoNotDisturb => Online && Status == "dnd";
 
     // One line for lists: where they are, or when they were last around.
     public string Presence()
@@ -34,6 +35,10 @@ public class Contact
         if (Online)
         {
             string where = ServerName != "" ? "On " + ServerName : "In menus";
+            if (DoNotDisturb)
+            {
+                return "Do Not Disturb · " + where;
+            }
             return Away ? "Away · " + where : where;
         }
         if (LastSeen > 0)

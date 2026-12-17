@@ -42,15 +42,24 @@ public class PhoneAudio
         host.StartCoroutine(LoadCustomRingtone());
     }
 
+    // Do Not Disturb: no ringing and no new-message sound. Taps and UI sounds still play.
+    public bool Silent;
+
     public void Tap() => uiSource.PlayOneShot(tap);
     public void Back() => uiSource.PlayOneShot(back);
     public void Send() => uiSource.PlayOneShot(send);
-    public void Receive() => uiSource.PlayOneShot(receive);
+    public void Receive()
+    {
+        if (!Silent)
+        {
+            uiSource.PlayOneShot(receive);
+        }
+    }
     public void Hangup() => uiSource.PlayOneShot(hangup);
 
     public void StartRinging()
     {
-        if (ringSource.isPlaying && ringSource.loop)
+        if (Silent || (ringSource.isPlaying && ringSource.loop))
         {
             return;
         }
