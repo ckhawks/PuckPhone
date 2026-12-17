@@ -723,7 +723,13 @@ public class PhoneRuntime : MonoBehaviour
                 }
                 break;
             case "memes":
-                Data.Memes = new System.Collections.Generic.List<Meme>();
+                // offset 0 starts over; later pages append older memes.
+                if (Data.Memes == null || (message["offset"]?.Value<int>() ?? 0) == 0)
+                {
+                    Data.Memes = new System.Collections.Generic.List<Meme>();
+                }
+                Data.MemesMore = message["more"]?.Type == JTokenType.Boolean && (bool)message["more"];
+                Data.MemesLoading = false;
                 foreach (JToken m in message["memes"] as JArray ?? new JArray())
                 {
                     Data.Memes.Add(new Meme
@@ -1035,9 +1041,10 @@ public class PhoneRuntime : MonoBehaviour
         }
     }
 
-    public void RequestMemes()
+    public void RequestMemes(int offset = 0)
     {
-        relay.Send(new JObject { ["type"] = "memes" });
+        Data.MemesLoading = true;
+        relay.Send(new JObject { ["type"] = "memes", ["offset"] = offset });
     }
 
     public void ReactToMeme(int memeId, string reaction)

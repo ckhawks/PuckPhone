@@ -167,6 +167,27 @@ public abstract class PhoneScreen
         }
     }
 
+    // Blue background with every label turned white, so gray hints stay readable. Each label's
+    // own color (red for missed calls, green amounts) is remembered and restored.
+    public static void HighlightWithText(VisualElement element, bool on)
+    {
+        element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
+        element.Query<Label>().ForEach(label =>
+        {
+            if (!(label.userData is Color original))
+            {
+                original = label.resolvedStyle.color;
+                StyleColor inline = label.style.color;
+                if (inline.keyword == StyleKeyword.Undefined)
+                {
+                    original = inline.value;
+                }
+                label.userData = original;
+            }
+            label.style.color = on ? Color.white : original;
+        });
+    }
+
     public static void RowHighlight(VisualElement element, bool on)
     {
         element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
@@ -216,10 +237,11 @@ public abstract class PhoneScreen
         text.style.flexGrow = 1;
         text.style.flexShrink = 1;
         text.style.minWidth = 0;
-        text.Add(Ui.Label(title, 15, Ui.Text, FontStyle.Bold));
+        text.Add(Ui.Wrapped(Ui.Label(title, 15, Ui.Text, FontStyle.Bold)));
         if (!string.IsNullOrEmpty(subtitle))
         {
-            Label sub = Ui.Label(subtitle, 12, Ui.Muted);
+            // Wraps instead of cutting off long hints.
+            Label sub = Ui.Wrapped(Ui.Label(subtitle, 12, Ui.Muted));
             sub.style.marginTop = 2;
             text.Add(sub);
             LastSubtitle = sub;
@@ -227,10 +249,12 @@ public abstract class PhoneScreen
         row.Add(text);
         if (!string.IsNullOrEmpty(trailing))
         {
-            row.Add(Ui.Label(trailing, 11, Ui.Muted));
+            Label trail = Ui.Label(trailing, 11, Ui.Muted);
+            trail.style.flexShrink = 0;
+            row.Add(trail);
         }
         Scroll.Add(row);
-        AddItem(row, action, null, key);
+        AddItem(row, action, HighlightWithText, key);
         return row;
     }
 

@@ -90,6 +90,9 @@ public class PhoneData
     public readonly List<ChatLine> Chat = new List<ChatLine>();
     public int ChatUnread;
     public List<Meme> Memes;
+    // More older memes exist on the relay beyond what is loaded.
+    public bool MemesMore;
+    public bool MemesLoading;
     public readonly Dictionary<string, Leaderboard> Leaderboards = new Dictionary<string, Leaderboard>();
     public readonly List<RecentCall> Recents = new List<RecentCall>();
     public CallState Call = new CallState { Phase = CallPhase.None };

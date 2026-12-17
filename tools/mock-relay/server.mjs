@@ -422,7 +422,7 @@ wss.on("connection", ws => {
 
       case "memes":
         // Memes live in the puckstats database; the local relay has none.
-        send(ws, { type: "memes", memes: [] });
+        send(ws, { type: "memes", offset: 0, memes: [], more: false });
         break;
 
       case "bank": {

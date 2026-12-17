@@ -37,7 +37,8 @@ public class MemesScreen : PhoneScreen
         index = Mathf.Clamp(index, 0, memes.Count - 1);
         Meme meme = memes[index];
 
-        Label when = Ui.Label("Daily meme  ·  " + (meme.ShownAt > 0 ? MessagesScreen.Ago(meme.ShownAt) + " ago" : "") + "  ·  " + (index + 1) + "/" + memes.Count, 11, Ui.Muted);
+        string total = Data.MemesMore ? memes.Count + "+" : memes.Count.ToString();
+        Label when = Ui.Label("Daily meme  ·  " + (meme.ShownAt > 0 ? MessagesScreen.Ago(meme.ShownAt) + " ago" : "") + "  ·  " + (index + 1) + "/" + total, 11, Ui.Muted);
         when.style.marginLeft = 16;
         when.style.marginBottom = 8;
         Root.Add(when);
@@ -97,6 +98,11 @@ public class MemesScreen : PhoneScreen
         {
             index = next;
             Rebuild();
+        }
+        // Near the end of what is loaded: fetch the next page of older memes.
+        if (index >= Data.Memes.Count - 3 && Data.MemesMore && !Data.MemesLoading)
+        {
+            Phone.RequestMemes(Data.Memes.Count);
         }
     }
 
