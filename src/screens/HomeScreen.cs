@@ -32,8 +32,22 @@ public class HomeScreen : PhoneScreen
         return label;
     }
 
+    // A folder of apps (Games) reuses the home grid with a title in place of the clock.
+    protected virtual string FolderTitle => null;
+
     protected override void Build()
     {
+        if (FolderTitle != null)
+        {
+            Label title = Shadowed(Ui.Label(FolderTitle, Compact ? 22 : 28, Ink, FontStyle.Bold));
+            title.style.unityTextAlign = TextAnchor.MiddleCenter;
+            title.style.marginTop = Compact ? 8 : 24;
+            title.style.marginBottom = Compact ? 10 : 20;
+            Root.Add(title);
+            VisualElement folderGrid = Grid();
+            AddApps(folderGrid);
+            return;
+        }
         clock = Shadowed(Ui.Label(Ui.Clock(), Compact ? 34 : 50, Ink));
         clock.style.unityTextAlign = TextAnchor.MiddleCenter;
         clock.style.marginTop = Compact ? 2 : 10;
@@ -46,28 +60,8 @@ public class HomeScreen : PhoneScreen
         status.style.marginBottom = Compact ? 8 : 16;
         Root.Add(status);
 
-        VisualElement grid = Ui.Box();
-        grid.style.flexDirection = FlexDirection.Row;
-        grid.style.flexWrap = Wrap.Wrap;
-        grid.style.paddingLeft = 12;
-        grid.style.paddingRight = 12;
-        Root.Add(grid);
-
-        App(grid, "Messages", Glyph.Chat, "#5ce16b", "#1fb93a", Data.TotalUnread, () => View.Push(new MessagesScreen(Phone)));
-        App(grid, "FaceTime", Glyph.Video, "#4ee07e", "#16a34a", 0, () => View.Push(new FaceTimeScreen(Phone)));
-        App(grid, "Contacts", Glyph.Person, "#9aa3b0", "#5d6672", Data.IncomingRequests.Count, () => View.Push(new ContactsScreen(Phone, ContactsMode.Browse)));
-        App(grid, "Camera", Glyph.Camera, "#3b3f46", "#1c1e22", 0, () => View.Push(new CameraScreen(Phone)));
-        App(grid, "Maps", Glyph.Pin, "#5aa8ff", "#2563eb", 0, () => View.Push(new ComingSoonScreen(Phone, "Maps", "See which servers your contacts are on, with live scores.")));
-        App(grid, "Bank", Glyph.Bank, "#2fbf71", "#127a4a", 0, () => View.Push(new BankScreen(Phone)));
-        App(grid, "Lane Dash", Glyph.Game, "#ff7a59", "#e0368a", 0, () => View.Push(new DashScreen(Phone)));
-        App(grid, "Zam Tycoon", Glyph.Zamboni, "#5ee7df", "#2a7bd8", 0, () => View.Push(new TycoonScreen(Phone)));
-        App(grid, "Zam Snake", Glyph.Trail, "#3a4a6b", "#141a2b", 0, () => View.Push(new SnakeScreen(Phone)));
-        App(grid, "Chat", Glyph.Chat, "#7b6cff", "#4b38d6", Data.ChatUnread, () => View.Push(new ChatScreen(Phone)));
-        App(grid, "Memes", Glyph.Smile, "#ffcf4a", "#f08a24", 0, () => View.Push(new MemesScreen(Phone)));
-        App(grid, "Linemate", Glyph.Heart, "#ff8a5c", "#ff3d68", Phone.Dating.NewMatches.Count, () => View.Push(new DatingScreen(Phone)));
-        App(grid, "Piano", Glyph.Piano, "#f4f4f6", "#b9bcc6", 0, () => View.Push(new PianoScreen(Phone)));
-        App(grid, "amazin", Glyph.Cart, "#3a4a5e", "#131921", 0, () => View.Push(new ShopScreen(Phone)));
-        App(grid, "Settings", Glyph.Gear, "#9aa3b0", "#5d6672", 0, () => View.Push(new SettingsScreen(Phone)));
+        VisualElement grid = Grid();
+        AddApps(grid);
 
         VisualElement spacer = Ui.Box();
         spacer.style.flexGrow = 1;
@@ -81,7 +75,34 @@ public class HomeScreen : PhoneScreen
         Root.Add(number);
     }
 
-    void App(VisualElement grid, string name, Glyph glyph, string top, string bottom, int badge, Action open)
+    VisualElement Grid()
+    {
+        VisualElement grid = Ui.Box();
+        grid.style.flexDirection = FlexDirection.Row;
+        grid.style.flexWrap = Wrap.Wrap;
+        grid.style.paddingLeft = 12;
+        grid.style.paddingRight = 12;
+        Root.Add(grid);
+        return grid;
+    }
+
+    protected virtual void AddApps(VisualElement grid)
+    {
+        App(grid, "Messages", Glyph.Chat, "#5ce16b", "#1fb93a", Data.TotalUnread, () => View.Push(new MessagesScreen(Phone)));
+        App(grid, "FaceTime", Glyph.Video, "#4ee07e", "#16a34a", 0, () => View.Push(new FaceTimeScreen(Phone)));
+        App(grid, "Contacts", Glyph.Person, "#9aa3b0", "#5d6672", Data.IncomingRequests.Count, () => View.Push(new ContactsScreen(Phone, ContactsMode.Browse)));
+        App(grid, "Camera", Glyph.Camera, "#3b3f46", "#1c1e22", 0, () => View.Push(new CameraScreen(Phone)));
+        App(grid, "Bank", Glyph.Bank, "#2fbf71", "#127a4a", 0, () => View.Push(new BankScreen(Phone)));
+        App(grid, "Games", Glyph.Game, "#ff7a59", "#e0368a", 0, () => View.Push(new GamesFolderScreen(Phone)));
+        App(grid, "Chat", Glyph.Chat, "#7b6cff", "#4b38d6", Data.ChatUnread, () => View.Push(new ChatScreen(Phone)));
+        App(grid, "Memes", Glyph.Smile, "#ffcf4a", "#f08a24", 0, () => View.Push(new MemesScreen(Phone)));
+        App(grid, "Linemate", Glyph.Heart, "#ff8a5c", "#ff3d68", Phone.Dating.NewMatches.Count, () => View.Push(new DatingScreen(Phone)));
+        App(grid, "Piano", Glyph.Piano, "#f4f4f6", "#b9bcc6", 0, () => View.Push(new PianoScreen(Phone)));
+        App(grid, "amazin", Glyph.Cart, "#3a4a5e", "#131921", 0, () => View.Push(new ShopScreen(Phone)));
+        App(grid, "Settings", Glyph.Gear, "#9aa3b0", "#5d6672", 0, () => View.Push(new SettingsScreen(Phone)));
+    }
+
+    protected void App(VisualElement grid, string name, Glyph glyph, string top, string bottom, int badge, Action open)
     {
         VisualElement cell = Ui.Box();
         cell.style.width = Length.Percent(33.33f);
@@ -132,6 +153,22 @@ public class HomeScreen : PhoneScreen
             clock.text = Ui.Clock();
             status.text = GameWatcher.StatusLine();
         }
+    }
+}
+
+public class GamesFolderScreen : HomeScreen
+{
+    public GamesFolderScreen(PhoneRuntime phone) : base(phone)
+    {
+    }
+
+    protected override string FolderTitle => "Games";
+
+    protected override void AddApps(VisualElement grid)
+    {
+        App(grid, "Lane Dash", Glyph.Game, "#ff7a59", "#e0368a", 0, () => View.Push(new DashScreen(Phone)));
+        App(grid, "Zam Tycoon", Glyph.Zamboni, "#5ee7df", "#2a7bd8", 0, () => View.Push(new TycoonScreen(Phone)));
+        App(grid, "Zam Snake", Glyph.Trail, "#3a4a6b", "#141a2b", 0, () => View.Push(new SnakeScreen(Phone)));
     }
 }
 
