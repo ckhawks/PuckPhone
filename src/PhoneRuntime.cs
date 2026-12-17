@@ -491,6 +491,21 @@ public class PhoneRuntime : MonoBehaviour
         }
     }
 
+    public void Block(string steamId)
+    {
+        SendOrComplain(new JObject { ["type"] = "block", ["steamId"] = steamId });
+    }
+
+    public void Unblock(string steamId)
+    {
+        SendOrComplain(new JObject { ["type"] = "unblock", ["steamId"] = steamId });
+    }
+
+    public void Report(string steamId, string reason)
+    {
+        SendOrComplain(new JObject { ["type"] = "report", ["steamId"] = steamId, ["reason"] = reason });
+    }
+
     // Add someone you already know (from a thread, a call, the server list) by their number.
     public void RequestContact(Contact person)
     {
@@ -584,6 +599,31 @@ public class PhoneRuntime : MonoBehaviour
                 Data.Touch();
                 Audio.Receive();
                 View.Notify("Contact request", asker.Name + " wants to add you");
+                break;
+            case "blocked":
+                Contact blockedContact = Json.ParseContact(message["contact"]);
+                Data.Blocked[blockedContact.SteamId] = blockedContact;
+                Data.Contacts.Remove(blockedContact.SteamId);
+                Data.IncomingRequests.Remove(blockedContact.SteamId);
+                Data.OutgoingRequests.Remove(blockedContact.SteamId);
+                Data.Touch();
+                View.Notify("Blocked", blockedContact.Name + " can't text or call you");
+                break;
+            case "unblocked":
+                Data.Blocked.Remove(Json.Str(message, "steamId"));
+                Data.Touch();
+                break;
+            case "contact_hidden":
+                // Someone blocked us: they now look offline. Update whatever we have of them.
+                Contact hidden = Json.ParseContact(message["contact"]);
+                if (Data.Contacts.ContainsKey(hidden.SteamId))
+                {
+                    Data.Contacts[hidden.SteamId] = hidden;
+                }
+                Data.Touch();
+                break;
+            case "reported":
+                View.Notify("Report sent", "Thanks. puckstats staff will look at it.");
                 break;
             case "request_removed":
                 Data.OutgoingRequests.Remove(Json.Str(message, "steamId"));
@@ -717,6 +757,14 @@ public class PhoneRuntime : MonoBehaviour
                     Seconds = token["seconds"]?.Type == JTokenType.Integer ? (int)token["seconds"] : 0,
                     At = token["at"]?.Type == JTokenType.Integer ? (long)token["at"] : 0,
                 });
+            }
+        }
+        if (message["blocked"] is JArray blockedList)
+        {
+            foreach (JToken token in blockedList)
+            {
+                Contact c = Json.ParseContact(token);
+                Data.Blocked[c.SteamId] = c;
             }
         }
         if (message["requests"] is JObject requests)

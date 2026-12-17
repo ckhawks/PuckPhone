@@ -41,6 +41,7 @@ public class PhoneData
     // Contact requests: people asking to add me, and people I asked.
     public readonly Dictionary<string, Contact> IncomingRequests = new Dictionary<string, Contact>();
     public readonly Dictionary<string, Contact> OutgoingRequests = new Dictionary<string, Contact>();
+    public readonly Dictionary<string, Contact> Blocked = new Dictionary<string, Contact>();
     public readonly Dictionary<string, List<TextMessage>> Threads = new Dictionary<string, List<TextMessage>>();
     public readonly Dictionary<string, int> Unread = new Dictionary<string, int>();
     // Peer -> Time.unscaledTime when their "typing" indicator expires.
@@ -75,6 +76,7 @@ public class PhoneData
         People.Clear();
         IncomingRequests.Clear();
         OutgoingRequests.Clear();
+        Blocked.Clear();
         Threads.Clear();
         Unread.Clear();
         Touch();
@@ -122,7 +124,7 @@ public class PhoneData
     public List<string> ThreadOrder()
     {
         return Threads
-            .Where(pair => pair.Value.Count > 0)
+            .Where(pair => pair.Value.Count > 0 && !Blocked.ContainsKey(pair.Key))
             .OrderByDescending(pair => pair.Value[pair.Value.Count - 1].At)
             .Select(pair => pair.Key)
             .ToList();

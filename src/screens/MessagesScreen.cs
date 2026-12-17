@@ -214,6 +214,10 @@ public class ThreadScreen : PhoneScreen
         rememberedPill = Mathf.Clamp(rememberedPill, firstPill, lastPill);
 
         ReplyRow(sheet, Glyph.Video, "FaceTime " + contact.Name, "facetime", () => Phone.StartCall(Peer), Ui.Green);
+        if (Peer != "bot-test-buddy")
+        {
+            ReplyRow(sheet, Glyph.Person, "Block or report", "safety", () => View.Push(new ContactScreen(Phone, Peer)), Ui.Muted);
+        }
         addRow = -1;
         if (!Data.Contacts.ContainsKey(Peer) && contact.Number != "")
         {
@@ -246,14 +250,15 @@ public class ThreadScreen : PhoneScreen
         bool onPills = index >= firstPill && index <= lastPill;
         int typeRow = 0;
         int faceTimeRow = lastPill + 1;
-        if (direction == Nav.Down && index == faceTimeRow && addRow > 0)
+        // Rows under the pills (FaceTime, Add, Block or report) are a plain vertical list.
+        if (direction == Nav.Down && index >= faceTimeRow && index + 1 < ItemCount)
         {
-            MoveTo(addRow);
+            MoveTo(index + 1);
             return;
         }
-        if (direction == Nav.Up && addRow > 0 && index == addRow)
+        if (direction == Nav.Up && index > faceTimeRow)
         {
-            MoveTo(faceTimeRow);
+            MoveTo(index - 1);
             return;
         }
         int pill = Mathf.Clamp(rememberedPill, firstPill, lastPill);

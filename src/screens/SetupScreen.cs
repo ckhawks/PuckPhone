@@ -125,6 +125,7 @@ public class SettingsScreen : PhoneScreen
         bool dnd = Phone.Config.doNotDisturb;
         ListRow(Icons.Make(Glyph.Moon, 20, Ui.Purple), "Do Not Disturb", dnd ? "On: calls don't ring, texts are silent" : "Off", dnd ? "On" : "Off", () => Phone.ToggleDoNotDisturb(), "dnd");
         ListRow(null, "Change area", "Keep your digits, switch your letters", "", () => View.Push(new SetupScreen(Phone, true)));
+        ListRow(null, "Blocked", Data.Blocked.Count == 0 ? "No one" : Data.Blocked.Count + " blocked", "", () => View.Push(new BlockedScreen(Phone)), "blocked");
         ListRow(null, "Ringtone", "Drop a .wav, .ogg or .mp3 in PuckPhone/ringtones", "", () => Phone.Audio.StartRingingPreview());
         ListRow(null, "Relay", Data.Connected ? "Connected" : "Not connected", "", null);
         ListRow(null, "About", Plugin.OsVersion, "", null);

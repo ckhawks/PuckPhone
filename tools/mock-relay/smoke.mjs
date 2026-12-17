@@ -160,6 +160,23 @@ a.send({ type: "game_score", game: "lane_dash", score: 10 });
 const board2 = await a.next("leaderboard");
 check(board2.friends.find(r => r.steamId === "76561190000000001").score === 80, "lower score does not replace your best");
 
+// Bob blocks Alice: her texts and calls stop reaching him, and he looks offline to her.
+b.send({ type: "block", steamId: "76561190000000001" });
+check((await b.next("blocked")).contact.steamId === "76561190000000001", "block confirmed");
+check((await a.next("contact_hidden")).contact.online === false, "blocked player sees the blocker offline");
+b.inbox.length = 0;
+a.inbox.length = 0;
+a.send({ type: "send", to: "76561190000000002", body: "hello?" });
+check((await a.next("message")).message.body === "hello?", "blocked sender still sees their text as sent");
+await wait(300);
+check(!b.inbox.some(m => m.type === "message"), "blocked text never reaches the blocker");
+a.send({ type: "call", to: "76561190000000002" });
+check((await a.next("error")).message === "Not available", "blocked player cannot call");
+b.send({ type: "report", steamId: "76561190000000001", reason: "spam" });
+check((await b.next("reported")).steamId === "76561190000000001", "report accepted");
+b.send({ type: "unblock", steamId: "76561190000000001" });
+check((await b.next("unblocked")).steamId === "76561190000000001", "unblock confirmed");
+
 b.ws.close();
 await wait(200);
 const off = a.inbox.filter(m => m.type === "contact" && m.contact.steamId === "76561190000000002").pop();

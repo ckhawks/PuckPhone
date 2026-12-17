@@ -120,8 +120,17 @@ function watchersOf(steamId) {
 function broadcastContact(steamId) {
   const json = contactJson(steamId);
   for (const watcher of watchersOf(steamId)) {
-    sendTo(watcher, { type: "contact", contact: json });
+    sendTo(watcher, { type: "contact", contact: hasBlocked(steamId, watcher) ? hiddenJson(steamId) : json });
   }
+}
+
+// A player who has blocked you looks offline to you.
+function hiddenJson(steamId) {
+  return { ...contactJson(steamId), online: false, status: "offline", server: "", serverKey: "", lastSeen: null };
+}
+
+function hasBlocked(blocker, other) {
+  return (db.blocks ?? []).some(b => b.blocker === blocker && b.blocked === other);
 }
 
 function deliverMessage(from, to, body) {
@@ -154,7 +163,7 @@ function endCall(call, reasonForCaller, reasonForCallee) {
 }
 
 function startCall(from, to, ws) {
-  if (!isOnline(to)) {
+  if (!isOnline(to) || hasBlocked(to, from) || hasBlocked(from, to)) {
     send(ws, { type: "error", code: "call_failed", message: "Not available" });
     return;
   }
@@ -296,6 +305,43 @@ wss.on("connection", ws => {
         break;
       }
 
+      case "block": {
+        const them = String(message.steamId || "");
+        if (!db.users[them] || them === me || them === BOT_ID) break;
+        db.blocks ??= [];
+        if (!hasBlocked(me, them)) db.blocks.push({ blocker: me, blocked: them, at: Date.now() });
+        user.contacts = user.contacts.filter(c => c !== them);
+        db.requests = (db.requests ?? []).filter(r => !((r.from === me && r.to === them) || (r.from === them && r.to === me)));
+        save();
+        const call = activeCallOf(me);
+        if (call && (call.from === them || call.to === them)) endCall(call, "Call ended", "Call ended");
+        send(ws, { type: "blocked", contact: contactJson(them) });
+        sendTo(them, { type: "contact_hidden", contact: hiddenJson(me) });
+        break;
+      }
+
+      case "unblock": {
+        const them = String(message.steamId || "");
+        db.blocks = (db.blocks ?? []).filter(b => !(b.blocker === me && b.blocked === them));
+        save();
+        send(ws, { type: "unblocked", steamId: them });
+        broadcastContact(me);
+        break;
+      }
+
+      case "report": {
+        const them = String(message.steamId || "");
+        const reason = String(message.reason || "");
+        if (!["harassment", "spam", "inappropriate_media", "scam", "other"].includes(reason) || !db.users[them]) break;
+        const between = db.messages.filter(m => (m.from === me && m.to === them) || (m.from === them && m.to === me)).slice(-20);
+        db.reports ??= [];
+        db.reports.push({ reporter: me, reported: them, reason, messages: between, at: Date.now() });
+        save();
+        console.log(`REPORT: ${user.name} reported ${db.users[them].name} for ${reason} (${between.length} messages)`);
+        send(ws, { type: "reported", steamId: them });
+        break;
+      }
+
       case "respond_request": {
         const from = String(message.steamId || "");
         const request = (db.requests ?? []).find(r => r.from === from && r.to === me);
@@ -317,6 +363,11 @@ wss.on("connection", ws => {
         if (!db.users[to] || !body) {
           return;
         }
+        if (hasBlocked(to, me)) {
+          // Looks sent to them; never stored or delivered.
+          send(ws, { type: "message", message: { id: "x" + crypto.randomUUID(), from: me, to, body, at: Date.now() } });
+          return;
+        }
         deliverMessage(me, to, body);
         break;
       }
@@ -324,7 +375,7 @@ wss.on("connection", ws => {
       case "lookup_players": {
         const ids = Array.isArray(message.steamIds) ? message.steamIds.slice(0, 64).map(String) : [];
         const players = ids
-          .filter(id => db.users[id]?.number && id !== me)
+          .filter(id => db.users[id]?.number && id !== me && !hasBlocked(id, me))
           .map(contactJson);
         send(ws, { type: "players", players });
         break;
@@ -348,7 +399,7 @@ wss.on("connection", ws => {
 
       case "typing": {
         const to = String(message.to || "");
-        if (db.users[to]) {
+        if (db.users[to] && !hasBlocked(to, me)) {
           sendTo(to, { type: "typing", from: me, on: !!message.on });
         }
         break;
@@ -432,7 +483,8 @@ wss.on("connection", ws => {
       type: "welcome",
       me: user.number ? { number: user.number } : null,
       areaCodes: AREA_CODES,
-      contacts: user.contacts.map(contactJson),
+      contacts: user.contacts.map(id => (hasBlocked(id, steamId) ? hiddenJson(id) : contactJson(id))),
+      blocked: (db.blocks ?? []).filter(b => b.blocker === steamId).map(b => contactJson(b.blocked)),
       messages: db.messages.filter(m => m.from === steamId || m.to === steamId).slice(-300),
       people: peopleFor(steamId),
       requests: {
@@ -453,6 +505,14 @@ wss.on("connection", ws => {
 // Adding someone sends them a request; they become each other's contacts when they accept.
 // If they already have you (or already asked you), it is mutual right away.
 function requestContact(me, target) {
+  if (hasBlocked(me, target)) {
+    sendTo(me, { type: "error", code: "blocked", message: "Unblock them first." });
+    return;
+  }
+  if (hasBlocked(target, me)) {
+    sendTo(me, { type: "request_sent", contact: hiddenJson(target) });
+    return;
+  }
   const mine = db.users[me];
   const theirs = db.users[target];
   db.requests ??= [];

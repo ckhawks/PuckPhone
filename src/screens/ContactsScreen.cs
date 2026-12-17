@@ -134,6 +134,10 @@ public class ContactScreen : PhoneScreen
     protected override void Build()
     {
         Contact contact = Data.ContactOrStranger(steamId);
+        if (Data.Blocked.TryGetValue(steamId, out Contact blockedInfo))
+        {
+            contact = blockedInfo;
+        }
 
         VisualElement top = Ui.Box();
         top.style.alignItems = Align.Center;
@@ -188,6 +192,93 @@ public class ContactScreen : PhoneScreen
             {
                 Columns = canJoin ? 3 : 2;
             }
+        }
+        actionCount = ItemCount;
+
+        if (steamId != "bot-test-buddy")
+        {
+            VisualElement safety = Ui.Box();
+            safety.style.marginTop = 26;
+            safety.style.marginLeft = 16;
+            safety.style.marginRight = 16;
+            Root.Add(safety);
+            bool blocked = Data.Blocked.ContainsKey(steamId);
+            SafetyRow(safety, blocked ? "Unblock " + contact.Name : "Block " + contact.Name, blocked ? Ui.Text : Ui.Red, () =>
+            {
+                if (blocked)
+                {
+                    Phone.Unblock(steamId);
+                }
+                else
+                {
+                    Phone.Block(steamId);
+                }
+            });
+            SafetyRow(safety, "Report " + contact.Name, Ui.Red, () => View.Push(new ReportScreen(Phone, steamId, contact.Name)));
+        }
+    }
+
+    int actionCount;
+    int rememberedAction;
+
+    void SafetyRow(VisualElement parent, string text, Color color, System.Action action)
+    {
+        VisualElement row = Ui.Row();
+        row.style.height = 38;
+        Ui.Padding(row, 0, 14);
+        Ui.Radius(row, 12);
+        row.style.marginBottom = 4;
+        row.style.backgroundColor = Ui.Surface;
+        Label label = Ui.Label(text, 13, color);
+        row.Add(label);
+        parent.Add(row);
+        AddItem(row, action, (element, on) =>
+        {
+            element.style.backgroundColor = on ? color : Ui.Surface;
+            label.style.color = on ? Color.white : color;
+        });
+    }
+
+    // Left/Right across the action buttons; Up/Down between them and the rows below.
+    public override void Navigate(Nav direction)
+    {
+        int index = SelectedIndex;
+        bool onActions = index < actionCount;
+        switch (direction)
+        {
+            case Nav.Left:
+                if (onActions && index > 0)
+                {
+                    MoveTo(index - 1);
+                }
+                break;
+            case Nav.Right:
+                if (onActions && index < actionCount - 1)
+                {
+                    MoveTo(index + 1);
+                }
+                break;
+            case Nav.Down:
+                if (onActions)
+                {
+                    rememberedAction = index;
+                    MoveTo(actionCount);
+                }
+                else
+                {
+                    MoveTo(index + 1);
+                }
+                break;
+            case Nav.Up:
+                if (index == actionCount)
+                {
+                    MoveTo(Mathf.Clamp(rememberedAction, 0, actionCount - 1));
+                }
+                else if (!onActions)
+                {
+                    MoveTo(index - 1);
+                }
+                break;
         }
     }
 
@@ -290,5 +381,71 @@ public class RequestScreen : PhoneScreen
             element.style.backgroundColor = on ? color : new Color(0, 0, 0, 0);
             text.style.color = on ? Color.white : color;
         });
+    }
+}
+
+// Pick a reason; the relay files it for puckstats staff with your recent messages attached.
+public class ReportScreen : PhoneScreen
+{
+    readonly string steamId;
+    readonly string name;
+
+    static readonly (string reason, string label)[] Reasons =
+    {
+        ("harassment", "Harassment or bullying"),
+        ("inappropriate_media", "Inappropriate video or voice"),
+        ("spam", "Spam"),
+        ("scam", "Scam or cheating"),
+        ("other", "Something else"),
+    };
+
+    public ReportScreen(PhoneRuntime phone, string steamId, string name) : base(phone)
+    {
+        this.steamId = steamId;
+        this.name = name;
+    }
+
+    protected override void Build()
+    {
+        Header("Report");
+        Label intro = Ui.Wrapped(Ui.Label("Why are you reporting " + name + "? Your recent messages with them are sent along to puckstats staff.", 12, Ui.Muted));
+        intro.style.marginLeft = 16;
+        intro.style.marginRight = 16;
+        intro.style.marginBottom = 8;
+        Root.Add(intro);
+        List();
+        foreach ((string reason, string label) in Reasons)
+        {
+            string r = reason;
+            ListRow(null, label, null, "", () =>
+            {
+                Phone.Report(steamId, r);
+                View.Pop();
+            }, r);
+        }
+    }
+}
+
+// People you have blocked; Enter unblocks.
+public class BlockedScreen : PhoneScreen
+{
+    public BlockedScreen(PhoneRuntime phone) : base(phone)
+    {
+    }
+
+    protected override void Build()
+    {
+        Header("Blocked");
+        List();
+        if (Data.Blocked.Count == 0)
+        {
+            Empty("You haven't blocked anyone.");
+            return;
+        }
+        foreach (Contact contact in Data.Blocked.Values.OrderBy(c => c.Name, System.StringComparer.OrdinalIgnoreCase).ToList())
+        {
+            string id = contact.SteamId;
+            ListRow(Ui.Avatar(id, contact.Name, 36), contact.Name, contact.Number, "Unblock", () => Phone.Unblock(id), id);
+        }
     }
 }
