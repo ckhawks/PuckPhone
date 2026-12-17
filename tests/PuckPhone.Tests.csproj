@@ -12,6 +12,8 @@
     <Compile Include="..\src\social\SocialModel.cs" Link="SocialModel.cs" />
     <Compile Include="..\src\games\IdleEconomy.cs" Link="IdleEconomy.cs" />
     <Compile Include="..\src\games\ZamSnake.cs" Link="ZamSnake.cs" />
+    <Compile Include="..\src\chess\ChessRules.cs" Link="ChessRules.cs" />
+    <Compile Include="..\src\chess\ChessAi.cs" Link="ChessAi.cs" />
   </ItemGroup>
 
   <ItemGroup>

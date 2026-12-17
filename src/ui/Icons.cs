@@ -27,6 +27,7 @@ public enum Glyph
     Cart,
     Zamboni,
     Trail,
+    Chess,
 }
 
 // Vector glyphs drawn with Painter2D in a 24x24 box, scaled to the element size.
@@ -301,6 +302,20 @@ public static class Icons
                 Circle(p, 9, 19, 2, s);
                 p.Fill();
                 Circle(p, 17, 19, 2, s);
+                p.Fill();
+                break;
+            case Glyph.Chess:
+                // A pawn.
+                Circle(p, 12, 6.5f, 3.6f, s);
+                p.Fill();
+                p.BeginPath();
+                p.MoveTo(P(9.6f, 10.5f, s));
+                p.LineTo(P(14.4f, 10.5f, s));
+                p.LineTo(P(16.2f, 18, s));
+                p.LineTo(P(7.8f, 18, s));
+                p.ClosePath();
+                p.Fill();
+                RoundRect(p, 5.5f, 17.5f, 13, 3.8f, 1.5f, s);
                 p.Fill();
                 break;
         }

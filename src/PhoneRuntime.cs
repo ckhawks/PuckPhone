@@ -552,6 +552,12 @@ public class PhoneRuntime : MonoBehaviour
         SendOrComplain(new JObject { ["type"] = "add_contact", ["number"] = number });
     }
 
+    // For apps in their own files (chess) that talk to the relay.
+    public bool Send(JObject message)
+    {
+        return SendOrComplain(message);
+    }
+
     bool SendOrComplain(JObject message)
     {
         if (relay.Send(message))
@@ -914,6 +920,10 @@ public class PhoneRuntime : MonoBehaviour
                 }
                 Data.Touch();
                 break;
+            case "chess_game":
+            case "chess_list":
+                ChessNet.Handle(this, message);
+                break;
             case "leaderboard":
                 OnLeaderboard(message);
                 break;
@@ -1040,6 +1050,10 @@ public class PhoneRuntime : MonoBehaviour
                     View.Notify("Phone suspended", Data.LastError);
                     Plugin.Log($"Relay: {Data.LastError}");
                 }
+                if (Json.Str(message, "code") == "chess_failed")
+                {
+                    ChessNet.OnError(this, message);
+                }
                 if (Json.Str(message, "code") == "call_add_failed")
                 {
                     View.Notify("Couldn't add them", Json.Str(message, "message"));
@@ -1128,6 +1142,7 @@ public class PhoneRuntime : MonoBehaviour
                 Data.AddMessage(text.From == Data.MySteamId ? text.To : text.From, text);
             }
         }
+        ChessNet.OnWelcome(this, message["chess"]);
         Data.Touch();
     }
 

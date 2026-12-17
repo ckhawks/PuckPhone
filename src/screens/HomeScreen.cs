@@ -93,7 +93,7 @@ public class HomeScreen : PhoneScreen
         App(grid, "Contacts", Glyph.Person, "#9aa3b0", "#5d6672", Data.IncomingRequests.Count, () => View.Push(new ContactsScreen(Phone, ContactsMode.Browse)));
         App(grid, "Camera", Glyph.Camera, "#3b3f46", "#1c1e22", 0, () => View.Push(new CameraScreen(Phone)));
         App(grid, "Bank", Glyph.Bank, "#2fbf71", "#127a4a", 0, () => View.Push(new BankScreen(Phone)));
-        App(grid, "Games", Glyph.Game, "#ff7a59", "#e0368a", 0, () => View.Push(new GamesFolderScreen(Phone)));
+        App(grid, "Games", Glyph.Game, "#ff7a59", "#e0368a", ChessNet.YourTurnCount(Data), () => View.Push(new GamesFolderScreen(Phone)));
         App(grid, "Chat", Glyph.Chat, "#7b6cff", "#4b38d6", Data.ChatUnread, () => View.Push(new ChatScreen(Phone)));
         App(grid, "Memes", Glyph.Smile, "#ffcf4a", "#f08a24", 0, () => View.Push(new MemesScreen(Phone)));
         App(grid, "Linemate", Glyph.Heart, "#ff8a5c", "#ff3d68", Phone.Dating.NewMatches.Count, () => View.Push(new DatingScreen(Phone)));
@@ -169,6 +169,7 @@ public class GamesFolderScreen : HomeScreen
         App(grid, "Lane Dash", Glyph.Game, "#ff7a59", "#e0368a", 0, () => View.Push(new DashScreen(Phone)));
         App(grid, "Zam Tycoon", Glyph.Zamboni, "#5ee7df", "#2a7bd8", 0, () => View.Push(new TycoonScreen(Phone)));
         App(grid, "Zam Snake", Glyph.Trail, "#3a4a6b", "#141a2b", 0, () => View.Push(new SnakeScreen(Phone)));
+        App(grid, "Chess", Glyph.Chess, "#c9a27a", "#7a4f2c", ChessNet.YourTurnCount(Data), () => View.Push(new ChessLobbyScreen(Phone)));
     }
 }
 
