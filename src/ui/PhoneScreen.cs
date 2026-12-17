@@ -184,7 +184,7 @@ public abstract class PhoneScreen
                 }
                 label.userData = original;
             }
-            label.style.color = on ? Color.white : original;
+            label.style.color = on ? Ui.OnAccent : original;
         });
     }
 

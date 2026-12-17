@@ -16,18 +16,34 @@ public class HomeScreen : PhoneScreen
 
     public override bool DarkBackground => false;
 
+    // Short screens (flip, brick) get a smaller clock and tighter icons so the grid fits.
+    bool Compact => View.ScreenHeight < 560;
+    Color Ink => Theme.Current.WallpaperText;
+
+    // Text over the wallpaper gets a soft shadow so busy wallpapers stay readable.
+    Label Shadowed(Label label)
+    {
+        label.style.textShadow = new TextShadow
+        {
+            offset = new Vector2(0, 1),
+            blurRadius = 3,
+            color = Theme.Current.WallpaperShadow,
+        };
+        return label;
+    }
+
     protected override void Build()
     {
-        clock = Ui.Label(Ui.Clock(), 50, Color.white);
+        clock = Shadowed(Ui.Label(Ui.Clock(), Compact ? 34 : 50, Ink));
         clock.style.unityTextAlign = TextAnchor.MiddleCenter;
-        clock.style.marginTop = 10;
+        clock.style.marginTop = Compact ? 2 : 10;
         Root.Add(clock);
 
-        status = Ui.Label(GameWatcher.StatusLine(), 12, new Color(1, 1, 1, 0.8f));
+        status = Shadowed(Ui.Label(GameWatcher.StatusLine(), Compact ? 11 : 12, new Color(Ink.r, Ink.g, Ink.b, 0.8f)));
         status.style.unityTextAlign = TextAnchor.MiddleCenter;
         status.style.marginLeft = 16;
         status.style.marginRight = 16;
-        status.style.marginBottom = 16;
+        status.style.marginBottom = Compact ? 8 : 16;
         Root.Add(status);
 
         VisualElement grid = Ui.Box();
@@ -54,10 +70,10 @@ public class HomeScreen : PhoneScreen
         Root.Add(spacer);
 
         string numberText = Data.HasNumber ? Data.MyNumber : Data.Connected ? "No number yet" : "No service";
-        Label number = Ui.Label(numberText, 13, new Color(1, 1, 1, 0.75f), FontStyle.Bold);
+        Label number = Shadowed(Ui.Label(numberText, 13, new Color(Ink.r, Ink.g, Ink.b, 0.75f), FontStyle.Bold));
         number.style.unityTextAlign = TextAnchor.MiddleCenter;
         number.style.letterSpacing = 1;
-        number.style.marginBottom = 30;
+        number.style.marginBottom = Compact ? 8 : 30;
         Root.Add(number);
     }
 
@@ -66,16 +82,17 @@ public class HomeScreen : PhoneScreen
         VisualElement cell = Ui.Box();
         cell.style.width = Length.Percent(33.33f);
         cell.style.alignItems = Align.Center;
-        cell.style.marginBottom = 12;
+        cell.style.marginBottom = Compact ? 6 : 12;
 
+        float size = Compact ? 46 : 58;
         VisualElement tile = Ui.Box();
-        Ui.Size(tile, 58, 58);
-        Ui.Radius(tile, 16);
+        Ui.Size(tile, size, size);
+        Ui.Radius(tile, size * 0.28f);
         tile.style.backgroundImage = Textures.Vertical(Ui.Hex(top), Ui.Hex(bottom));
         tile.style.alignItems = Align.Center;
         tile.style.justifyContent = Justify.Center;
         Ui.Border(tile, 2.5f, new Color(1, 1, 1, 0));
-        tile.Add(Icons.Make(glyph, 30, Color.white));
+        tile.Add(Icons.Make(glyph, size * 0.52f, Color.white));
         if (badge > 0)
         {
             VisualElement dot = Ui.Abs(Ui.Box(), top: -6, right: -6);
@@ -92,14 +109,14 @@ public class HomeScreen : PhoneScreen
         }
         cell.Add(tile);
 
-        Label label = Ui.Label(name, 11, Color.white);
-        label.style.marginTop = 5;
+        Label label = Shadowed(Ui.Label(name, Compact ? 10 : 11, Ink));
+        label.style.marginTop = Compact ? 3 : 5;
         cell.Add(label);
         grid.Add(cell);
 
         AddItem(cell, open, (element, on) =>
         {
-            Ui.Border(tile, 2.5f, on ? Color.white : new Color(1, 1, 1, 0));
+            Ui.Border(tile, 2.5f, on ? Ink : new Color(1, 1, 1, 0));
             tile.style.scale = new Scale(on ? new Vector2(1.08f, 1.08f) : Vector2.one);
         });
     }

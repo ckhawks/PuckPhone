@@ -318,9 +318,9 @@ public class ThreadScreen : PhoneScreen
         Scroll.Add(pill);
         AddItem(pill, action, (element, on) =>
         {
-            Ui.Border(element, 1.5f, on ? Ui.Blue : new Color(1, 1, 1, 0.3f));
+            Ui.Border(element, 1.5f, on ? Ui.Blue : new Color(Ui.Text.r, Ui.Text.g, Ui.Text.b, 0.3f));
             element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
-            label.style.color = on ? Color.white : Ui.Text;
+            label.style.color = on ? Ui.OnAccent : Ui.Text;
         }, key);
     }
 
@@ -410,7 +410,7 @@ public class ThreadScreen : PhoneScreen
         List<(string text, string emote)> tokens = Phone.Emotes.Tokenize(message.From, message.Body);
         if (tokens == null)
         {
-            bubble.Add(Ui.Wrapped(Ui.Label(message.Body, 13, Color.white)));
+            bubble.Add(Ui.Wrapped(Ui.Label(message.Body, 13, mine ? Ui.OnAccent : Ui.IncomingText)));
             return bubble;
         }
         // Words and emotes flow together; a message of only a few emotes shows them big
@@ -429,7 +429,7 @@ public class ThreadScreen : PhoneScreen
         {
             VisualElement piece = emote != null
                 ? Phone.Emotes.Make(message.From, emote, jumbo ? 44 : 22)
-                : Ui.Label(text, 13, Color.white);
+                : Ui.Label(text, 13, mine ? Ui.OnAccent : Ui.IncomingText);
             piece.style.marginRight = 4;
             flow.Add(piece);
         }

@@ -74,7 +74,7 @@ public class ChatScreen : PhoneScreen
         AddItem(typeRow, () => View.BeginTyping("Message everyone", typed => Phone.SendChat(typed)), (element, on) =>
         {
             element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
-            typeLabel.style.color = on ? Color.white : Ui.Blue;
+            typeLabel.style.color = on ? Ui.OnAccent : Ui.Blue;
         }, "type");
 
         // Start on the typing row; stay at the bottom as new lines arrive unless scrolled up.
