@@ -46,6 +46,7 @@ public class HomeScreen : PhoneScreen
         App(grid, "Lane Dash", Glyph.Game, "#ff7a59", "#e0368a", 0, () => View.Push(new DashScreen(Phone)));
         App(grid, "Chat", Glyph.Chat, "#7b6cff", "#4b38d6", Data.ChatUnread, () => View.Push(new ChatScreen(Phone)));
         App(grid, "Memes", Glyph.Smile, "#ffcf4a", "#f08a24", 0, () => View.Push(new MemesScreen(Phone)));
+        App(grid, "Chess", Glyph.Chess, "#c9a27a", "#7a4f2c", ChessNet.YourTurnCount(Data), () => View.Push(new ChessLobbyScreen(Phone)));
         App(grid, "Piano", Glyph.Piano, "#f4f4f6", "#b9bcc6", 0, () => View.Push(new PianoScreen(Phone)));
         App(grid, "Settings", Glyph.Gear, "#9aa3b0", "#5d6672", 0, () => View.Push(new SettingsScreen(Phone)));
 

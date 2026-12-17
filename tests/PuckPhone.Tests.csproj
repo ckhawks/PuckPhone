@@ -8,6 +8,8 @@
   <ItemGroup>
     <Compile Include="..\src\QuickReplies.cs" Link="QuickReplies.cs" />
     <Compile Include="..\src\PhoneNumber.cs" Link="PhoneNumber.cs" />
+    <Compile Include="..\src\chess\ChessRules.cs" Link="ChessRules.cs" />
+    <Compile Include="..\src\chess\ChessAi.cs" Link="ChessAi.cs" />
   </ItemGroup>
 
   <ItemGroup>
