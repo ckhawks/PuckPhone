@@ -214,6 +214,7 @@ public class ThreadScreen : PhoneScreen
         rememberedPill = Mathf.Clamp(rememberedPill, firstPill, lastPill);
 
         ReplyRow(sheet, Glyph.Video, "FaceTime " + contact.Name, "facetime", () => Phone.StartCall(Peer), Ui.Green);
+        ReplyRow(sheet, Glyph.Smile, "Emotes", "emotes", () => View.Push(new EmotePickerScreen(Phone, Peer)), Ui.Amber);
         if (Peer != "bot-test-buddy")
         {
             ReplyRow(sheet, Glyph.Person, "Block or report", "safety", () => View.Push(new ContactScreen(Phone, Peer)), Ui.Muted);

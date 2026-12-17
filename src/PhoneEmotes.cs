@@ -73,6 +73,18 @@ public class PhoneEmotes
         }
     }
 
+    // Names in a player's set, sorted; null while the set has not loaded.
+    public List<string> NamesOf(string steamId)
+    {
+        if (!sets.TryGetValue(steamId, out Dictionary<string, Emote> set))
+        {
+            return null;
+        }
+        List<string> names = new List<string>(set.Keys);
+        names.Sort(StringComparer.OrdinalIgnoreCase);
+        return names;
+    }
+
     public bool Has(string steamId, string name)
     {
         return sets.TryGetValue(steamId, out Dictionary<string, Emote> set) && set.ContainsKey(name);
