@@ -38,7 +38,7 @@
     </ItemGroup>
   </Target>
 
-  <Target Name="PostBuildMoveDll" AfterTargets="Build">
+  <Target Name="PostBuildMoveDll" AfterTargets="Build" Condition="'$(SkipInstall)' != 'true'">
     <PropertyGroup>
       <!-- b1494+ loader picks the highest B<n> folder <= the game build. Data stays at the mod root. -->
       <ModRoot>C:\Program Files (x86)\Steam\steamapps\common\Puck\Plugins\PuckPhone</ModRoot>
