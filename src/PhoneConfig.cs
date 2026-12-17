@@ -9,7 +9,7 @@ namespace PuckPhone;
 // <game>/config/PuckPhone/config.json. Written with defaults on first run so it is easy to find.
 public class PhoneConfig
 {
-    public string relayUrl = "ws://127.0.0.1:8787";
+    public string relayUrl = "wss://puckstats.io/phone";
 
     // Dev only: pretend to be another Steam account against the mock relay.
     public string devSteamId = "";
