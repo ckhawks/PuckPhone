@@ -240,6 +240,17 @@ public abstract class PhoneScreen
         return label;
     }
 
+    // Small caps heading inside a list.
+    protected void SectionLabel(string title)
+    {
+        Label label = Ui.Label(title.ToUpperInvariant(), 10, Ui.Muted, FontStyle.Bold);
+        label.style.letterSpacing = 1;
+        label.style.marginTop = 10;
+        label.style.marginBottom = 4;
+        label.style.marginLeft = 10;
+        (Scroll ?? Root).Add(label);
+    }
+
     protected Label ErrorLine()
     {
         if (string.IsNullOrEmpty(Data.LastError))

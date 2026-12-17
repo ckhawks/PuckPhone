@@ -52,13 +52,18 @@ public class ServerPeopleScreen : PhoneScreen
             string steamId = player.SteamId;
             string name = player.Username;
             bool added = Data.Contacts.ContainsKey(steamId);
-            ListRow(Ui.Avatar(steamId, name, 36), name, person.Number, added ? "Added" : "Add", () =>
+            string trailing = added ? "Added" : Data.OutgoingRequests.ContainsKey(steamId) ? "Requested" : Data.IncomingRequests.ContainsKey(steamId) ? "Accept" : "Add";
+            ListRow(Ui.Avatar(steamId, name, 36), name, person.Number, trailing, () =>
             {
                 if (Data.Contacts.ContainsKey(steamId))
                 {
                     View.Push(new ContactScreen(Phone, steamId));
                 }
-                else
+                else if (Data.IncomingRequests.ContainsKey(steamId))
+                {
+                    Phone.RespondToRequest(steamId, true);
+                }
+                else if (!Data.OutgoingRequests.ContainsKey(steamId))
                 {
                     Phone.AddContact(person.Number);
                 }

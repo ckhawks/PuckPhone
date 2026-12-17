@@ -66,6 +66,28 @@ public class ContactsScreen : PhoneScreen
             ListRow(people, "People on this server", "Add players who have PuckPhone", "", () => View.Push(new ServerPeopleScreen(Phone)), "server-people");
         }
 
+        if (mode == ContactsMode.Browse && Data.IncomingRequests.Count > 0)
+        {
+            SectionLabel("Requests");
+            foreach (Contact asker in Data.IncomingRequests.Values.ToList())
+            {
+                string id = asker.SteamId;
+                VisualElement row = ListRow(Ui.Avatar(id, asker.Name, 36), asker.Name, asker.Number + "  ·  wants to add you", "", () => View.Push(new RequestScreen(Phone, id)), "request:" + id);
+                if (LastSubtitle != null)
+                {
+                    LastSubtitle.style.color = Ui.Blue;
+                }
+            }
+        }
+        if (mode == ContactsMode.Browse && Data.OutgoingRequests.Count > 0)
+        {
+            SectionLabel("Pending");
+            foreach (Contact asked in Data.OutgoingRequests.Values.ToList())
+            {
+                ListRow(Ui.Avatar(asked.SteamId, asked.Name, 36), asked.Name, asked.Number + "  ·  request sent", "", null, "pending:" + asked.SteamId);
+            }
+        }
+
         List<Contact> contacts = Data.Contacts.Values
             .OrderByDescending(c => c.Online)
             .ThenBy(c => c.Name, System.StringComparer.OrdinalIgnoreCase)
@@ -74,6 +96,10 @@ public class ContactsScreen : PhoneScreen
         {
             Empty("No contacts yet. Ask someone for their number and add it here.");
             return;
+        }
+        if (mode == ContactsMode.Browse && (Data.IncomingRequests.Count > 0 || Data.OutgoingRequests.Count > 0))
+        {
+            SectionLabel("Contacts");
         }
         foreach (Contact contact in contacts)
         {
@@ -131,6 +157,28 @@ public class ContactScreen : PhoneScreen
         Root.Add(actions);
         Action(actions, "Message", Glyph.Chat, Ui.Blue, () => View.Push(new ThreadScreen(Phone, steamId)));
         Action(actions, "FaceTime", Glyph.Video, Ui.Green, () => Phone.StartCall(steamId));
+        // Not a contact yet: offer to add (or accept), so people you have talked to are one press away.
+        Columns = 2;
+        if (!Data.Contacts.ContainsKey(steamId))
+        {
+            Columns = 3;
+            if (Data.IncomingRequests.ContainsKey(steamId))
+            {
+                Action(actions, "Accept", Glyph.Plus, Ui.Green, () => Phone.RespondToRequest(steamId, true));
+            }
+            else if (Data.OutgoingRequests.ContainsKey(steamId))
+            {
+                Action(actions, "Requested", Glyph.Plus, Ui.Muted, null);
+            }
+            else if (contact.Number != "")
+            {
+                Action(actions, "Add", Glyph.Plus, Ui.Blue, () => Phone.RequestContact(contact));
+            }
+            else
+            {
+                Columns = 2;
+            }
+        }
     }
 
     void Action(VisualElement row, string label, Glyph glyph, Color color, System.Action action)
@@ -153,5 +201,84 @@ public class ContactScreen : PhoneScreen
         cell.Add(text);
         row.Add(cell);
         AddItem(cell, action, (element, on) => element.style.backgroundColor = on ? Ui.SurfaceRaised : new Color(0, 0, 0, 0));
+    }
+}
+
+// Accept or decline someone's request to add you.
+public class RequestScreen : PhoneScreen
+{
+    readonly string steamId;
+
+    public RequestScreen(PhoneRuntime phone, string steamId) : base(phone)
+    {
+        this.steamId = steamId;
+        Columns = 2;
+    }
+
+    protected override void Build()
+    {
+        if (!Data.IncomingRequests.TryGetValue(steamId, out Contact asker))
+        {
+            // Answered (here or elsewhere): show the contact instead.
+            Data.Contacts.TryGetValue(steamId, out asker);
+        }
+        Contact shown = asker ?? Data.ContactOrStranger(steamId);
+
+        VisualElement top = Ui.Box();
+        top.style.alignItems = Align.Center;
+        top.style.marginTop = 24;
+        top.style.marginBottom = 22;
+        top.Add(Ui.Avatar(shown.SteamId, shown.Name, 88));
+        Label name = Ui.Label(shown.Name, 22, Ui.Text, FontStyle.Bold);
+        name.style.marginTop = 12;
+        top.Add(name);
+        Label number = Ui.Label(shown.Number, 14, Ui.Muted);
+        number.style.letterSpacing = 1;
+        number.style.marginTop = 3;
+        top.Add(number);
+        bool pending = Data.IncomingRequests.ContainsKey(steamId);
+        Label note = Ui.Label(pending ? "wants to add you as a contact" : Data.Contacts.ContainsKey(steamId) ? "is in your contacts" : "request answered", 12, Ui.Muted);
+        note.style.marginTop = 8;
+        top.Add(note);
+        Root.Add(top);
+
+        if (!pending)
+        {
+            return;
+        }
+        VisualElement actions = Ui.Row(14);
+        actions.style.justifyContent = Justify.Center;
+        Root.Add(actions);
+        Button(actions, "Decline", Ui.Red, () =>
+        {
+            Phone.RespondToRequest(steamId, false);
+            View.Pop();
+        });
+        Button(actions, "Accept", Ui.Green, () =>
+        {
+            Phone.RespondToRequest(steamId, true);
+            View.Pop();
+        });
+        Select(1);
+    }
+
+    void Button(VisualElement row, string label, Color color, System.Action action)
+    {
+        VisualElement cell = Ui.Box();
+        cell.style.width = 104;
+        cell.style.height = 40;
+        cell.style.alignItems = Align.Center;
+        cell.style.justifyContent = Justify.Center;
+        Ui.Radius(cell, 20);
+        Color outline = new Color(color.r, color.g, color.b, 0.6f);
+        Ui.Border(cell, 1.5f, outline);
+        Label text = Ui.Label(label, 14, color, FontStyle.Bold);
+        cell.Add(text);
+        row.Add(cell);
+        AddItem(cell, action, (element, on) =>
+        {
+            element.style.backgroundColor = on ? color : new Color(0, 0, 0, 0);
+            text.style.color = on ? Color.white : color;
+        });
     }
 }

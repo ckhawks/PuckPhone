@@ -38,6 +38,9 @@ public class PhoneData
     public readonly Dictionary<string, Contact> Contacts = new Dictionary<string, Contact>();
     // People we have threads or calls with who are not contacts. Shown by number only.
     public readonly Dictionary<string, Contact> People = new Dictionary<string, Contact>();
+    // Contact requests: people asking to add me, and people I asked.
+    public readonly Dictionary<string, Contact> IncomingRequests = new Dictionary<string, Contact>();
+    public readonly Dictionary<string, Contact> OutgoingRequests = new Dictionary<string, Contact>();
     public readonly Dictionary<string, List<TextMessage>> Threads = new Dictionary<string, List<TextMessage>>();
     public readonly Dictionary<string, int> Unread = new Dictionary<string, int>();
     // Peer -> Time.unscaledTime when their "typing" indicator expires.
@@ -70,6 +73,8 @@ public class PhoneData
         AreaCodes.Clear();
         Contacts.Clear();
         People.Clear();
+        IncomingRequests.Clear();
+        OutgoingRequests.Clear();
         Threads.Clear();
         Unread.Clear();
         Touch();

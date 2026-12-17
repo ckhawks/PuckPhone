@@ -64,8 +64,14 @@ check(ma2.number.split("-")[1] === ma.number.split("-")[1], "changing area keeps
 a.send({ type: "add_contact", number: "NA-99999" === mb.number ? "NA-99998" : "NA-99999" });
 check((await a.next("error")).code === "not_found", "unknown number errors");
 a.send({ type: "add_contact", number: mb.number });
+const sent = await a.next("request_sent");
+check(sent.contact.name === "Bob", "adding someone sends a request");
+const req = await b.next("friend_request");
+check(req.contact.steamId === "76561190000000001", "they receive the request");
+b.send({ type: "respond_request", steamId: "76561190000000001", accept: true });
 const ca = await a.next("contact");
-check(ca.contact.name === "Bob" && ca.contact.online, "added Bob, online");
+check(ca.contact.name === "Bob" && ca.contact.online, "accepting adds Bob to Alice");
+check((await b.next("contact")).contact.steamId === "76561190000000001", "and Alice to Bob");
 
 a.send({ type: "send", to: "76561190000000002", body: "u playing rn" });
 const echo = await a.next("message");

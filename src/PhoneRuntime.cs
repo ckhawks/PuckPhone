@@ -473,6 +473,29 @@ public class PhoneRuntime : MonoBehaviour
         FinishCall(declining ? "Declined" : "Call ended", declining);
     }
 
+    public void RespondToRequest(string steamId, bool accept)
+    {
+        if (!Data.IncomingRequests.ContainsKey(steamId))
+        {
+            return;
+        }
+        if (SendOrComplain(new JObject { ["type"] = "respond_request", ["steamId"] = steamId, ["accept"] = accept }))
+        {
+            Data.IncomingRequests.Remove(steamId);
+            Data.Touch();
+        }
+    }
+
+    // Add someone you already know (from a thread, a call, the server list) by their number.
+    public void RequestContact(Contact person)
+    {
+        if (person == null || person.Number == "" || Data.Contacts.ContainsKey(person.SteamId))
+        {
+            return;
+        }
+        AddContact(person.Number);
+    }
+
     public void MarkRead(string peer)
     {
         if (Data.Unread.Remove(peer))
@@ -518,10 +541,35 @@ public class PhoneRuntime : MonoBehaviour
                 Contact contact = Json.ParseContact(message["contact"]);
                 if (contact.SteamId != "")
                 {
+                    bool wasPending = Data.OutgoingRequests.Remove(contact.SteamId);
+                    Data.IncomingRequests.Remove(contact.SteamId);
+                    bool isNew = !Data.Contacts.ContainsKey(contact.SteamId);
                     Data.Contacts[contact.SteamId] = contact;
                     Data.People.Remove(contact.SteamId);
                     Data.Touch();
+                    if (wasPending && isNew)
+                    {
+                        View.Notify("Contact added", contact.Name + " accepted your request");
+                    }
                 }
+                break;
+            case "request_sent":
+                Contact asked = Json.ParseContact(message["contact"]);
+                Data.OutgoingRequests[asked.SteamId] = asked;
+                Data.LastError = "";
+                Data.Touch();
+                View.Notify("Request sent", "Waiting for " + asked.Name + " to accept");
+                break;
+            case "friend_request":
+                Contact asker = Json.ParseContact(message["contact"]);
+                Data.IncomingRequests[asker.SteamId] = asker;
+                Data.Touch();
+                Audio.Receive();
+                View.Notify("Contact request", asker.Name + " wants to add you");
+                break;
+            case "request_removed":
+                Data.OutgoingRequests.Remove(Json.Str(message, "steamId"));
+                Data.Touch();
                 break;
             case "message":
                 if (message["sender"] is JObject sender)
@@ -651,6 +699,19 @@ public class PhoneRuntime : MonoBehaviour
                     Seconds = token["seconds"]?.Type == JTokenType.Integer ? (int)token["seconds"] : 0,
                     At = token["at"]?.Type == JTokenType.Integer ? (long)token["at"] : 0,
                 });
+            }
+        }
+        if (message["requests"] is JObject requests)
+        {
+            foreach (JToken token in requests["incoming"] as JArray ?? new JArray())
+            {
+                Contact c = Json.ParseContact(token);
+                Data.IncomingRequests[c.SteamId] = c;
+            }
+            foreach (JToken token in requests["outgoing"] as JArray ?? new JArray())
+            {
+                Contact c = Json.ParseContact(token);
+                Data.OutgoingRequests[c.SteamId] = c;
             }
         }
         if (message["messages"] is JArray messages)

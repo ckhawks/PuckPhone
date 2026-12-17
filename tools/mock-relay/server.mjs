@@ -285,11 +285,22 @@ wss.on("connection", ws => {
           send(ws, { type: "error", code: "self", message: "That is your own number." });
           return;
         }
-        if (!user.contacts.includes(target.steamId)) {
-          user.contacts.push(target.steamId);
+        requestContact(me, target.steamId);
+        break;
+      }
+
+      case "respond_request": {
+        const from = String(message.steamId || "");
+        const request = (db.requests ?? []).find(r => r.from === from && r.to === me);
+        if (!request) break;
+        db.requests = db.requests.filter(r => r !== request);
+        if (message.accept) {
+          befriend(me, from);
+        } else {
+          // Quietly drop it from their pending list; no "declined" notice.
+          sendTo(from, { type: "request_removed", steamId: me });
           save();
         }
-        send(ws, { type: "contact", contact: contactJson(target.steamId) });
         break;
       }
 
@@ -417,6 +428,10 @@ wss.on("connection", ws => {
       contacts: user.contacts.map(contactJson),
       messages: db.messages.filter(m => m.from === steamId || m.to === steamId).slice(-300),
       people: peopleFor(steamId),
+      requests: {
+        incoming: (db.requests ?? []).filter(r => r.to === steamId).map(r => contactJson(r.from)),
+        outgoing: (db.requests ?? []).filter(r => r.from === steamId).map(r => contactJson(r.to)),
+      },
     });
     broadcastContact(steamId);
 
@@ -425,6 +440,42 @@ wss.on("connection", ws => {
     }
   }
 });
+
+// ---- Contacts and requests ----
+
+// Adding someone sends them a request; they become each other's contacts when they accept.
+// If they already have you (or already asked you), it is mutual right away.
+function requestContact(me, target) {
+  const mine = db.users[me];
+  const theirs = db.users[target];
+  db.requests ??= [];
+  const theyAskedMe = db.requests.some(r => r.from === target && r.to === me);
+  if (target === BOT_ID || theirs?.contacts.includes(me) || theyAskedMe) {
+    db.requests = db.requests.filter(r => !(r.from === target && r.to === me));
+    befriend(me, target);
+    return;
+  }
+  if (mine.contacts.includes(target)) {
+    sendTo(me, { type: "contact", contact: contactJson(target) });
+    return;
+  }
+  if (!db.requests.some(r => r.from === me && r.to === target)) {
+    db.requests.push({ from: me, to: target, at: Date.now() });
+    save();
+  }
+  sendTo(me, { type: "request_sent", contact: contactJson(target) });
+  sendTo(target, { type: "friend_request", contact: contactJson(me) });
+}
+
+function befriend(a, b) {
+  for (const [x, y] of [[a, b], [b, a]]) {
+    const u = db.users[x];
+    if (u && !u.contacts.includes(y)) u.contacts.push(y);
+  }
+  save();
+  sendTo(a, { type: "contact", contact: contactJson(b) });
+  sendTo(b, { type: "contact", contact: contactJson(a) });
+}
 
 // ---- Games ----
 
