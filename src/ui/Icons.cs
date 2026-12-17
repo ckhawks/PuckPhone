@@ -22,6 +22,7 @@ public enum Glyph
     Bank,
     Piano,
     Smile,
+    Cart,
 }
 
 // Vector glyphs drawn with Painter2D in a 24x24 box, scaled to the element size.
@@ -224,6 +225,26 @@ public static class Icons
                 p.MoveTo(P(12, 16.5f, s));
                 p.LineTo(P(12, 20.5f, s));
                 p.Stroke();
+                break;
+            case Glyph.Cart:
+                // Handle, basket, two wheels.
+                p.BeginPath();
+                p.MoveTo(P(2, 4, s));
+                p.LineTo(P(5, 4, s));
+                p.LineTo(P(7.5f, 15, s));
+                p.LineTo(P(18.5f, 15, s));
+                p.Stroke();
+                p.BeginPath();
+                p.MoveTo(P(6, 7, s));
+                p.LineTo(P(21.5f, 7, s));
+                p.LineTo(P(19.5f, 13, s));
+                p.LineTo(P(7.3f, 13, s));
+                p.ClosePath();
+                p.Fill();
+                Circle(p, 9, 19, 2, s);
+                p.Fill();
+                Circle(p, 17, 19, 2, s);
+                p.Fill();
                 break;
         }
     }

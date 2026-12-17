@@ -38,6 +38,9 @@ public abstract class PhoneScreen
     // Dark screens get the light status bar text; the wallpaper home screen sets this too.
     public virtual bool DarkBackground => true;
 
+    // Screens with their own colored header under the status bar can pick its text color.
+    public virtual Color? StatusBarColor => null;
+
     protected PhoneScreen(PhoneRuntime phone)
     {
         Phone = phone;

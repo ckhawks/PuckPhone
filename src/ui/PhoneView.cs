@@ -445,7 +445,7 @@ public class PhoneView : IDisposable
         // Over the wallpaper the status bar uses the wallpaper's text color; video calls are
         // always dark; everything else sits on the theme's screen color.
         bool wallpaper = !visible.DarkBackground;
-        Color color = visible is CallScreen ? Color.white : wallpaper ? Theme.Current.WallpaperText : Ui.Text;
+        Color color = visible.StatusBarColor ?? (visible is CallScreen ? Color.white : wallpaper ? Theme.Current.WallpaperText : Ui.Text);
         if (color != statusColor)
         {
             statusColor = color;

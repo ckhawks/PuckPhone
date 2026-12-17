@@ -67,6 +67,11 @@ public static class Wallpapers
         Color blue = Ui.Hex("#1f4fbf");
         Color crease = Ui.Hex("#8fc3ff");
         Color boards = Ui.Hex("#f6c945");
+        Color outside = Ui.Hex("#2a2f38");
+        float[] goals = { 0.16f, 1.84f };
+        float[] sides = { 0.25f, 0.75f };
+        float[] endZones = { 0.42f, 1.58f };
+        float[] neutral = { 0.8f, 1.2f };
         return Draw("rink", (x, y) =>
         {
             // Skate scratches keep the ice from looking like a sheet of paper.
@@ -78,14 +83,13 @@ public static class Wallpapers
             float dx = Mathf.Max(Mathf.Abs(x - 0.5f) - (0.5f - inset - corner), 0f);
             float dy = Mathf.Max(Mathf.Abs(y - 1f) - (1f - inset - corner), 0f);
             float board = Mathf.Sqrt(dx * dx + dy * dy) - corner;
-            c = Color.Lerp(c, boards, Fill(-board) * Line(board - 0.012f, 0.012f));
             if (board > 0.024f)
             {
-                return Ui.Hex("#2a2f38");
+                return outside;
             }
 
             // Creases sit inside the goal lines and open toward center ice.
-            foreach (float goal in new[] { 0.16f, 1.84f })
+            foreach (float goal in goals)
             {
                 float inward = goal < 1f ? y - goal : goal - y;
                 float r = Circle(x, y, 0.5f, goal);
@@ -108,23 +112,24 @@ public static class Wallpapers
             c = Color.Lerp(c, blue, Fill(center - 0.018f));
 
             // End zone circles and the neutral zone dots.
-            foreach (float cy in new[] { 0.42f, 1.58f })
+            foreach (float cy in endZones)
             {
-                foreach (float cx in new[] { 0.25f, 0.75f })
+                foreach (float cx in sides)
                 {
                     float d = Circle(x, y, cx, cy);
                     c = Color.Lerp(c, red, Line(d - 0.14f, 0.004f));
                     c = Color.Lerp(c, red, Fill(d - 0.016f));
                 }
             }
-            foreach (float cy in new[] { 0.8f, 1.2f })
+            foreach (float cy in neutral)
             {
-                foreach (float cx in new[] { 0.25f, 0.75f })
+                foreach (float cx in sides)
                 {
                     c = Color.Lerp(c, red, Fill(Circle(x, y, cx, cy) - 0.014f));
                 }
             }
-            return c;
+            // Boards last, so the lines stop at them.
+            return Color.Lerp(c, boards, Fill(-board) * Line(board - 0.012f, 0.012f));
         });
     }
 
