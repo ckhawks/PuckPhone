@@ -22,6 +22,8 @@ public enum Glyph
     Bank,
     Piano,
     Smile,
+    Zamboni,
+    Trail,
 }
 
 // Vector glyphs drawn with Painter2D in a 24x24 box, scaled to the element size.
@@ -214,6 +216,38 @@ public static class Icons
                 p.ClosePath();
                 p.Fill();
                 break;
+            case Glyph.Zamboni:
+                // Body, cab with a window, front blade and two wheels.
+                RoundRect(p, 2, 9, 17, 8.5f, 2, s);
+                p.Fill();
+                RoundRect(p, 10, 3.5f, 8, 7, 1.5f, s);
+                p.Fill();
+                RoundRect(p, 19.5f, 12.5f, 2.5f, 5, 0.8f, s);
+                p.Fill();
+                p.fillColor = new Color(0, 0, 0, 0.35f);
+                RoundRect(p, 11.5f, 5, 5, 3.5f, 0.8f, s);
+                p.Fill();
+                Circle(p, 6.5f, 18.5f, 3, s);
+                p.Fill();
+                Circle(p, 15.5f, 18.5f, 3, s);
+                p.Fill();
+                p.fillColor = color;
+                Circle(p, 6.5f, 18.5f, 1.2f, s);
+                p.Fill();
+                Circle(p, 15.5f, 18.5f, 1.2f, s);
+                p.Fill();
+                break;
+            case Glyph.Trail:
+                // A line of pucks curling round, the lead one biggest.
+                Ellipse(p, 5, 18, 3, 1.8f, s);
+                p.Fill();
+                Ellipse(p, 9.5f, 14.5f, 3.3f, 2, s);
+                p.Fill();
+                Ellipse(p, 14.5f, 12, 3.6f, 2.2f, s);
+                p.Fill();
+                Ellipse(p, 18, 7, 4.5f, 2.8f, s);
+                p.Fill();
+                break;
             case Glyph.Mic:
                 RoundRect(p, 9, 2.5f, 6, 11, 3, s);
                 p.Fill();
@@ -257,6 +291,19 @@ public static class Icons
     {
         p.BeginPath();
         p.Arc(P(x, y, s), r * s, Angle.Degrees(0), Angle.Degrees(360));
+        p.ClosePath();
+    }
+
+    static void Ellipse(Painter2D p, float x, float y, float rx, float ry, float s)
+    {
+        float kx = rx * 0.5523f;
+        float ky = ry * 0.5523f;
+        p.BeginPath();
+        p.MoveTo(P(x - rx, y, s));
+        p.BezierCurveTo(P(x - rx, y - ky, s), P(x - kx, y - ry, s), P(x, y - ry, s));
+        p.BezierCurveTo(P(x + kx, y - ry, s), P(x + rx, y - ky, s), P(x + rx, y, s));
+        p.BezierCurveTo(P(x + rx, y + ky, s), P(x + kx, y + ry, s), P(x, y + ry, s));
+        p.BezierCurveTo(P(x - kx, y + ry, s), P(x - rx, y + ky, s), P(x - rx, y, s));
         p.ClosePath();
     }
 

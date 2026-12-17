@@ -44,6 +44,8 @@ public class HomeScreen : PhoneScreen
         App(grid, "Maps", Glyph.Pin, "#5aa8ff", "#2563eb", 0, () => View.Push(new ComingSoonScreen(Phone, "Maps", "See which servers your contacts are on, with live scores.")));
         App(grid, "Bank", Glyph.Bank, "#2fbf71", "#127a4a", 0, () => View.Push(new BankScreen(Phone)));
         App(grid, "Lane Dash", Glyph.Game, "#ff7a59", "#e0368a", 0, () => View.Push(new DashScreen(Phone)));
+        App(grid, "Zam Tycoon", Glyph.Zamboni, "#5ee7df", "#2a7bd8", 0, () => View.Push(new TycoonScreen(Phone)));
+        App(grid, "Zam Snake", Glyph.Trail, "#3a4a6b", "#141a2b", 0, () => View.Push(new SnakeScreen(Phone)));
         App(grid, "Chat", Glyph.Chat, "#7b6cff", "#4b38d6", Data.ChatUnread, () => View.Push(new ChatScreen(Phone)));
         App(grid, "Memes", Glyph.Smile, "#ffcf4a", "#f08a24", 0, () => View.Push(new MemesScreen(Phone)));
         App(grid, "Piano", Glyph.Piano, "#f4f4f6", "#b9bcc6", 0, () => View.Push(new PianoScreen(Phone)));
