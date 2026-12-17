@@ -82,6 +82,7 @@ check(got.sender && got.sender.number === ma2.number, "recipient gets sender inf
 b.send({ type: "presence", server: { key: "5.6.7.8:7777", name: "Rink B" } });
 const pa = await a.next("contact");
 check(pa.contact.server === "Rink B", "presence update reaches contacts");
+check(pa.contact.serverKey === "5.6.7.8:7777", "contacts carry the server address for joining");
 
 a.send({ type: "call", to: "76561190000000002" });
 const ring = await a.next("call_ringing");

@@ -108,6 +108,12 @@ public class VideoCapture : IDisposable
         CopyUrpSettings(gameCamera);
 
         PlayerBody body = LocalBody();
+        // In the menu there is no in-game body, but the locker room shows your player model.
+        if (Mode == PhoneCameraMode.Selfie && body == null && LockerRoomHead() is Transform lockerHead)
+        {
+            PlaceMenuSelfie(lockerHead, gameCamera.transform);
+            return Submit();
+        }
         bool selfie = Mode == PhoneCameraMode.Selfie && body != null;
         MeshRendererHider hider = selfie ? body.MeshRendererHider : null;
         bool[] wasEnabled = null;
@@ -189,6 +195,62 @@ public class VideoCapture : IDisposable
         {
             loggedPlacement = true;
             Plugin.Log($"Selfie camera: head at {head.position}, camera at {position}, distance {config.selfieDistance} (tune selfieDistance/selfieHeight in config.json)");
+        }
+    }
+
+    // Face-on from the side the menu camera sees, so the player is centered in frame.
+    void PlaceMenuSelfie(Transform head, Transform gameCamera)
+    {
+        Vector3 toCamera = Vector3.ProjectOnPlane(gameCamera.position - head.position, Vector3.up);
+        if (toCamera.sqrMagnitude < 0.0001f)
+        {
+            toCamera = head.forward;
+        }
+        toCamera.Normalize();
+        Vector3 target = head.position + Vector3.up * config.selfieHeight;
+        Vector3 position = target + toCamera * config.selfieDistance + Vector3.up * config.selfieDistance * 0.08f;
+        cameraObject.transform.position = position;
+        cameraObject.transform.LookAt(target);
+        camera.fieldOfView = 55f;
+    }
+
+    LockerRoomPlayer lockerRoomPlayer;
+    float nextLockerSearch;
+
+    Transform LockerRoomHead()
+    {
+        if (lockerRoomPlayer == null && Time.unscaledTime >= nextLockerSearch)
+        {
+            nextLockerSearch = Time.unscaledTime + 1f;
+            lockerRoomPlayer = UnityEngine.Object.FindAnyObjectByType<LockerRoomPlayer>();
+        }
+        if (lockerRoomPlayer == null || !lockerRoomPlayer.isActiveAndEnabled)
+        {
+            return null;
+        }
+        PlayerHead head = lockerRoomPlayer.GetComponentInChildren<PlayerHead>();
+        return head != null ? head.transform : lockerRoomPlayer.transform;
+    }
+
+    bool Submit()
+    {
+        try
+        {
+            RenderPipeline.StandardRequest request = new RenderPipeline.StandardRequest { destination = texture };
+            if (!RenderPipeline.SupportsRenderRequest(camera, request))
+            {
+                renderFailed = true;
+                Plugin.LogError("This render pipeline does not support render requests; video is off.");
+                return false;
+            }
+            RenderPipeline.SubmitRenderRequest(camera, request);
+            return true;
+        }
+        catch (Exception e)
+        {
+            renderFailed = true;
+            Plugin.LogError($"Phone camera render failed, video is off: {e.Message}");
+            return false;
         }
     }
 

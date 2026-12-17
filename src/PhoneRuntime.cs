@@ -496,6 +496,19 @@ public class PhoneRuntime : MonoBehaviour
         AddContact(person.Number);
     }
 
+    // Connects to the server a contact is on. The game leaves the current server first.
+    public void JoinServer(string serverKey, string serverName)
+    {
+        int colon = serverKey.LastIndexOf(':');
+        if (colon <= 0 || !ushort.TryParse(serverKey.Substring(colon + 1), out ushort port))
+        {
+            return;
+        }
+        string ip = serverKey.Substring(0, colon);
+        Plugin.Log($"Joining {serverName} ({serverKey}) from a contact");
+        EventManager.Trigger(new ServerJoinRequested(ip, port, null));
+    }
+
     public void MarkRead(string peer)
     {
         if (Data.Unread.Remove(peer))

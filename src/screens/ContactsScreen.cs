@@ -159,9 +159,19 @@ public class ContactScreen : PhoneScreen
         Action(actions, "FaceTime", Glyph.Video, Ui.Green, () => Phone.StartCall(steamId));
         // Not a contact yet: offer to add (or accept), so people you have talked to are one press away.
         Columns = 2;
-        if (!Data.Contacts.ContainsKey(steamId))
+        bool canJoin = contact.Online && contact.ServerKey != "" && contact.ServerKey != GameWatcher.ServerKey;
+        if (canJoin)
         {
             Columns = 3;
+            Action(actions, "Join", Glyph.Pin, Ui.Amber, () =>
+            {
+                View.Close();
+                Phone.JoinServer(contact.ServerKey, contact.ServerName);
+            });
+        }
+        if (!Data.Contacts.ContainsKey(steamId))
+        {
+            Columns = canJoin ? 4 : 3;
             if (Data.IncomingRequests.ContainsKey(steamId))
             {
                 Action(actions, "Accept", Glyph.Plus, Ui.Green, () => Phone.RespondToRequest(steamId, true));
@@ -176,7 +186,7 @@ public class ContactScreen : PhoneScreen
             }
             else
             {
-                Columns = 2;
+                Columns = canJoin ? 3 : 2;
             }
         }
     }

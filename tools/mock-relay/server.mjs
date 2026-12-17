@@ -86,6 +86,7 @@ function contactJson(steamId) {
     online: isOnline(steamId),
     status: !isOnline(steamId) ? "offline" : steamId === BOT_ID ? "available" : where?.status || "available",
     server: steamId === BOT_ID ? "Bot Rink" : where?.name ?? "",
+    serverKey: steamId === BOT_ID ? "" : where?.key ?? "",
     lastSeen: user?.lastSeen ?? null,
   };
 }

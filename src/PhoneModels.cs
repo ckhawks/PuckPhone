@@ -18,6 +18,8 @@ public class Contact
     public string Number;
     // Name of the server they are on right now, empty when offline or in menus.
     public string ServerName;
+    // "ip:port" of the server they are on, for joining them. Empty in menus or offline.
+    public string ServerKey = "";
     public bool Online;
     // "available", "away" or "offline".
     public string Status = "offline";
@@ -106,6 +108,7 @@ public static class Json
             Name = Str(token, "name"),
             Number = Str(token, "number"),
             ServerName = Str(token, "server"),
+            ServerKey = Str(token, "serverKey"),
             Online = token?["online"]?.Type == JTokenType.Boolean && (bool)token["online"],
             Status = Str(token, "status") == "" ? "offline" : Str(token, "status"),
             LastSeen = token?["lastSeen"]?.Type == JTokenType.Integer ? (long)token["lastSeen"] : 0,
