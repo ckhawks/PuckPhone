@@ -10,9 +10,13 @@ namespace PuckPhone;
 // arrow-key input and the typing box. Lives in the game's UI Toolkit panel.
 public class PhoneView : IDisposable
 {
-    // Layout size in points before scaling to the screen.
-    public const float WIDTH = 300;
-    public const float HEIGHT = 620;
+    // The slab's height in points. phoneScale sizes this to the screen; other shapes keep the
+    // same points-per-pixel so a brick phone really is bigger than a mini.
+    const float REFERENCE_HEIGHT = 620;
+
+    // Size of the screen area for the current shape, for screens that need to fit in it.
+    public float ScreenWidth => PhoneShape.Current.ScreenWidth;
+    public float ScreenHeight => PhoneShape.Current.InnerHeight;
 
     // Typing, or an app that wants the whole keyboard (the piano): game input is blocked.
     public static bool IsTyping => instance != null && (instance.typing || instance.CapturesKeyboard);
@@ -33,6 +37,11 @@ public class PhoneView : IDisposable
     readonly Label statusTime;
     readonly VisualElement statusBars;
     readonly VisualElement dndMoon;
+    readonly VisualElement cutout = Ui.Box();
+    readonly VisualElement homeBar = Ui.Box();
+    Color statusColor = Color.white;
+    Dictionary<string, VisualElement> hardwareKeys = new Dictionary<string, VisualElement>();
+    int appearanceVersion;
     readonly VisualElement toast = Ui.Box();
     readonly VisualElement banner = Ui.Box();
     readonly Label bannerTitle;
@@ -84,32 +93,21 @@ public class PhoneView : IDisposable
         overlay.style.top = 0;
         overlay.style.bottom = 0;
 
-        // Body: the metal frame around the screen.
+        // Body: the case around the screen. Its shape and colors are set in ApplyFrame.
         Ui.Abs(body, bottom: 0);
-        Ui.Size(body, WIDTH, HEIGHT);
-        Ui.Radius(body, 46);
-        Ui.Padding(body, 9, 9);
-        body.style.backgroundImage = Textures.Vertical(Ui.Hex("#4a505a"), Ui.Hex("#17191d"));
-        Ui.Border(body, 1.5f, Ui.Hex("#6b717b"));
         overlay.Add(body);
 
-        screen.style.flexGrow = 1;
-        Ui.Radius(screen, 38);
         screen.style.overflow = Overflow.Hidden;
-        screen.style.backgroundColor = Ui.ScreenDark;
+        screen.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
         body.Add(screen);
 
         // Content first so the status bar, island and home bar draw over full-bleed screens.
         content.style.flexGrow = 1;
-        content.style.paddingTop = 40;
         screen.Add(content);
 
         statusBar = Ui.Abs(Ui.Row(), top: 0, left: 0, right: 0);
-        statusBar.style.height = 40;
         statusBar.style.flexShrink = 0;
         statusBar.style.justifyContent = Justify.SpaceBetween;
-        statusBar.style.paddingLeft = 30;
-        statusBar.style.paddingRight = 26;
         statusTime = Ui.Label("", 13, Ui.Text, FontStyle.Bold);
         statusBar.Add(statusTime);
         statusBars = Ui.Row(2);
@@ -129,18 +127,16 @@ public class PhoneView : IDisposable
         }
         screen.Add(statusBar);
 
-        VisualElement island = Ui.Abs(Ui.Box(), top: 11);
-        Ui.Size(island, 86, 25);
-        Ui.Radius(island, 13);
-        island.style.backgroundColor = Color.black;
-        island.style.left = (WIDTH - 18 - 86) / 2f;
-        screen.Add(island);
+        Ui.Abs(cutout);
+        cutout.style.backgroundColor = Color.black;
+        cutout.style.left = Length.Percent(50);
+        screen.Add(cutout);
 
-        VisualElement homeBar = Ui.Abs(Ui.Box(), bottom: 7);
+        Ui.Abs(homeBar, bottom: 7);
         Ui.Size(homeBar, 100, 4);
         Ui.Radius(homeBar, 2);
-        homeBar.style.left = (WIDTH - 18 - 100) / 2f;
-        homeBar.style.backgroundColor = new Color(1, 1, 1, 0.55f);
+        homeBar.style.left = Length.Percent(50);
+        homeBar.style.marginLeft = -50;
         screen.Add(homeBar);
 
         // In-phone notification banner, for things that happen while the phone is up.
@@ -149,7 +145,8 @@ public class PhoneView : IDisposable
         Ui.Padding(banner, 9, 12);
         banner.style.backgroundColor = new Color(0.17f, 0.18f, 0.22f, 0.97f);
         Ui.Border(banner, 1, new Color(1, 1, 1, 0.08f));
-        bannerTitle = Ui.Label("", 12, Ui.Text, FontStyle.Bold);
+        // Notifications stay dark in every theme, so their text is fixed white.
+        bannerTitle = Ui.Label("", 12, Color.white, FontStyle.Bold);
         bannerBody = Ui.Label("", 12, new Color(0.85f, 0.86f, 0.9f));
         banner.Add(bannerTitle);
         banner.Add(bannerBody);
@@ -175,13 +172,13 @@ public class PhoneView : IDisposable
         VisualElement toastText = Ui.Box();
         toastText.style.flexShrink = 1;
         toastText.style.minWidth = 0;
-        toastTitle = Ui.Label("", 13, Ui.Text, FontStyle.Bold);
+        toastTitle = Ui.Label("", 13, Color.white, FontStyle.Bold);
         toastBody = Ui.Label("", 13, new Color(0.85f, 0.86f, 0.9f));
         toastText.Add(toastTitle);
         toastText.Add(toastBody);
         toastRow.Add(toastText);
         toast.Add(toastRow);
-        Label hint = Ui.Label("Up arrow to open", 10, Ui.Muted);
+        Label hint = Ui.Label("Up arrow to open", 10, new Color(0.56f, 0.58f, 0.62f, 1f));
         hint.style.marginTop = 4;
         hint.style.alignSelf = Align.FlexEnd;
         toast.Add(hint);
@@ -190,6 +187,126 @@ public class PhoneView : IDisposable
 
         overlay.style.display = DisplayStyle.None;
         Ui.ApplyGaps(overlay);
+
+        Theme.Set(Theme.Find(phone.Config.theme));
+        PhoneShape.Set(PhoneShape.Find(phone.Config.phoneShape));
+        ApplyFrame();
+    }
+
+    // Switches theme and body shape live. Screens rebuild so their colors follow.
+    public void SetAppearance(PhoneTheme theme, PhoneShape shape)
+    {
+        if (theme == Theme.Current && shape == PhoneShape.Current)
+        {
+            return;
+        }
+        Theme.Set(theme);
+        PhoneShape.Set(shape);
+        ApplyFrame();
+        builtRevision = -1;
+        Visible?.Rebuild();
+        ShowTop();
+    }
+
+    // Lays out the case, bezels, cutout and hardware for the current shape and theme.
+    void ApplyFrame()
+    {
+        PhoneShape shape = PhoneShape.Current;
+        PhoneTheme theme = Theme.Current;
+        appearanceVersion++;
+
+        // Drop the last shape's hardware; the screen stays.
+        for (int i = body.childCount - 1; i >= 0; i--)
+        {
+            if (body[i] != screen)
+            {
+                body.RemoveAt(i);
+            }
+        }
+        Ui.Size(body, shape.Width, shape.Height);
+        float bottomRadius = shape.BottomRadius >= 0 ? shape.BottomRadius : shape.Radius;
+        Ui.Radius(body, shape.Radius, shape.Radius, bottomRadius, bottomRadius);
+        body.style.paddingTop = shape.PadTop;
+        body.style.paddingBottom = shape.PadBottom;
+        body.style.paddingLeft = shape.PadSide;
+        body.style.paddingRight = shape.PadSide;
+        body.style.backgroundImage = Textures.Vertical(theme.CaseTop, theme.CaseBottom);
+        Ui.Border(body, 1.5f, theme.CaseEdge);
+
+        Ui.Radius(screen, shape.ScreenRadius);
+        Ui.Border(screen, 0, Color.clear);
+        screen.style.marginBottom = 0;
+        screen.style.backgroundColor = theme.Screen;
+        if (shape.ScreenHeight > 0)
+        {
+            screen.style.flexGrow = 0;
+            screen.style.flexShrink = 0;
+            screen.style.height = shape.ScreenHeight;
+        }
+        else
+        {
+            screen.style.flexGrow = 1;
+            screen.style.height = StyleKeyword.Auto;
+        }
+
+        content.style.paddingTop = shape.StatusHeight;
+        statusBar.style.height = shape.StatusHeight;
+        float statusPad = Mathf.Max(14, shape.ScreenRadius * 0.75f);
+        statusBar.style.paddingLeft = statusPad + 2;
+        statusBar.style.paddingRight = statusPad - 2;
+
+        switch (shape.Cutout)
+        {
+            case Cutout.Island:
+                cutout.style.display = DisplayStyle.Flex;
+                cutout.style.top = 11;
+                Ui.Size(cutout, 86, 25);
+                Ui.Radius(cutout, 13);
+                cutout.style.marginLeft = -43;
+                break;
+            case Cutout.Notch:
+                cutout.style.display = DisplayStyle.Flex;
+                cutout.style.top = 0;
+                Ui.Size(cutout, 110, 24);
+                Ui.Radius(cutout, 0, 0, 14, 14);
+                cutout.style.marginLeft = -55;
+                break;
+            case Cutout.Punch:
+                cutout.style.display = DisplayStyle.Flex;
+                cutout.style.top = 10;
+                Ui.Size(cutout, 13, 13);
+                Ui.Radius(cutout, 6.5f);
+                cutout.style.marginLeft = -6.5f;
+                break;
+            default:
+                cutout.style.display = DisplayStyle.None;
+                break;
+        }
+        homeBar.style.display = shape.HomeBar ? DisplayStyle.Flex : DisplayStyle.None;
+        banner.style.top = shape.StatusHeight + 6;
+
+        PhoneFrame frame = new PhoneFrame(body, screen, shape, theme);
+        shape.Decorate?.Invoke(frame);
+        hardwareKeys = frame.Keys;
+        Ui.ApplyGaps(body);
+        lastPose = "";
+        barsState = -1;
+    }
+
+    // Presses a keypad key on phones that have one, for a moment.
+    void PressKey(string key)
+    {
+        if (!hardwareKeys.TryGetValue(key, out VisualElement element))
+        {
+            return;
+        }
+        element.style.scale = new Scale(new Vector2(0.86f, 0.86f));
+        element.style.opacity = 0.65f;
+        element.schedule.Execute(() =>
+        {
+            element.style.scale = new Scale(Vector2.one);
+            element.style.opacity = 1f;
+        }).StartingIn(110);
     }
 
     public void Dispose()
@@ -325,12 +442,21 @@ public class PhoneView : IDisposable
             content.Clear();
             content.Add(visible.Root);
         }
-        bool dark = visible.DarkBackground;
-        Color statusColor = dark ? Ui.Text : Color.white;
+        // Over the wallpaper the status bar uses the wallpaper's text color; video calls are
+        // always dark; everything else sits on the theme's screen color.
+        bool wallpaper = !visible.DarkBackground;
+        Color color = visible.StatusBarColor ?? (visible is CallScreen ? Color.white : wallpaper ? Theme.Current.WallpaperText : Ui.Text);
+        if (color != statusColor)
+        {
+            statusColor = color;
+            barsState = -1;
+        }
         statusTime.style.color = statusColor;
+        homeBar.style.backgroundColor = new Color(statusColor.r, statusColor.g, statusColor.b, 0.55f);
+        screen.style.backgroundColor = Theme.Current.Screen;
         if (visible is HomeScreen)
         {
-            screen.style.backgroundImage = Textures.Wallpaper(Ui.Hex("#1a1033"), Ui.Hex("#4f7cff"), new Vector2(0.25f, 0.2f), Ui.Hex("#c23cff"), new Vector2(0.85f, 0.85f));
+            screen.style.backgroundImage = Theme.Current.Wallpaper();
         }
         else
         {
@@ -704,26 +830,33 @@ public class PhoneView : IDisposable
         PhoneScreen visible = Visible;
         if (keyboard.upArrowKey.wasPressedThisFrame)
         {
+            PressKey("up");
             visible?.Navigate(Nav.Up);
         }
         if (keyboard.downArrowKey.wasPressedThisFrame)
         {
+            PressKey("down");
             visible?.Navigate(Nav.Down);
         }
         if (keyboard.leftArrowKey.wasPressedThisFrame)
         {
+            PressKey("left");
             visible?.Navigate(Nav.Left);
         }
         if (keyboard.rightArrowKey.wasPressedThisFrame)
         {
+            PressKey("right");
             visible?.Navigate(Nav.Right);
         }
         if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
         {
+            PressKey("ok");
+            PressKey("enter");
             visible?.Activate();
         }
         if (keyboard.backspaceKey.wasPressedThisFrame)
         {
+            PressKey("back");
             phone.Audio.Back();
             if (visible != null && visible.OnBack())
             {
@@ -784,7 +917,7 @@ public class PhoneView : IDisposable
         for (int i = 0; i < statusBars.childCount; i++)
         {
             float alpha = connected ? 1f : i == 0 ? 1f : 0.3f;
-            statusBars[i].style.backgroundColor = new Color(1, 1, 1, alpha);
+            statusBars[i].style.backgroundColor = new Color(statusColor.r, statusColor.g, statusColor.b, alpha);
         }
     }
 
@@ -797,8 +930,11 @@ public class PhoneView : IDisposable
         {
             rootHeight = 1080;
         }
-        float scale = Mathf.Clamp(rootHeight * phone.Config.phoneScale / HEIGHT, 0.4f, 2f);
+        PhoneShape shape = PhoneShape.Current;
         float margin = 24;
+        float scale = Mathf.Clamp(rootHeight * phone.Config.phoneScale / REFERENCE_HEIGHT, 0.4f, 2f);
+        // Tall shapes still have to fit on screen, antenna and all.
+        scale = Mathf.Min(scale, (rootHeight - margin * 2) / (shape.Height + shape.Above));
 
         // Slides up with a slight overshoot, drops away faster.
         openProgress = Mathf.MoveTowards(openProgress, isOpen ? 1f : 0f, dt / (isOpen ? 0.3f : 0.2f));
@@ -815,7 +951,7 @@ public class PhoneView : IDisposable
         }
         // Nothing moved since last frame: leave every style alone.
         bool bannerMoving = bannerSlide < 1f || (isOpen && bannerUntil > Time.unscaledTime);
-        string pose = $"{anything}|{openProgress:0.0000}|{toastSlide:0.0000}|{scale:0.0000}|{phone.Config.leftSide}|{bannerMoving}";
+        string pose = $"{anything}|{openProgress:0.0000}|{toastSlide:0.0000}|{scale:0.0000}|{phone.Config.leftSide}|{bannerMoving}|{appearanceVersion}";
         if (pose == lastPose && !bannerMoving)
         {
             return;
@@ -841,7 +977,7 @@ public class PhoneView : IDisposable
             body.style.right = margin;
             body.style.left = StyleKeyword.Auto;
         }
-        body.style.translate = new Translate(0, (HEIGHT + 40) * scale * eased);
+        body.style.translate = new Translate(0, (shape.Height + shape.Above + 40) * scale * eased);
 
         toast.style.display = toastSlide < 1f ? DisplayStyle.Flex : DisplayStyle.None;
         toast.style.transformOrigin = body.style.transformOrigin;

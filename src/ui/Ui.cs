@@ -7,16 +7,23 @@ namespace PuckPhone;
 // Inline-style helpers. The phone builds all of its UI in code, so there is no USS to load.
 public static class Ui
 {
-    public static readonly Color Text = new Color(1f, 1f, 1f, 1f);
-    public static readonly Color Muted = new Color(0.56f, 0.58f, 0.62f, 1f);
-    public static readonly Color ScreenDark = new Color(0.055f, 0.06f, 0.075f, 1f);
-    public static readonly Color Surface = new Color(0.105f, 0.115f, 0.14f, 1f);
-    public static readonly Color SurfaceRaised = new Color(0.15f, 0.16f, 0.19f, 1f);
-    public static readonly Color Divider = new Color(1f, 1f, 1f, 0.07f);
-    public static readonly Color Blue = new Color(0.184f, 0.482f, 1f, 1f);
+    // Theme colors, read from the current theme on every use.
+    public static Color Text => Theme.Current.Text;
+    public static Color Muted => Theme.Current.Muted;
+    public static Color ScreenDark => Theme.Current.Screen;
+    public static Color Surface => Theme.Current.Surface;
+    public static Color SurfaceRaised => Theme.Current.SurfaceRaised;
+    public static Color Divider => Theme.Current.Divider;
+    // The theme's accent. Still called Blue because it was blue before themes.
+    public static Color Blue => Theme.Current.Accent;
+    public static Color Accent => Theme.Current.Accent;
+    public static Color OnAccent => Theme.Current.OnAccent;
+    public static Color IncomingBubble => Theme.Current.IncomingBubble;
+    public static Color IncomingText => Theme.Current.IncomingText;
+
+    // Status colors stay the same in every theme.
     public static readonly Color Green = new Color(0.2f, 0.78f, 0.35f, 1f);
     public static readonly Color Red = new Color(1f, 0.23f, 0.19f, 1f);
-    public static readonly Color IncomingBubble = new Color(0.15f, 0.16f, 0.185f, 1f);
 
     public static T Abs<T>(T element, float? top = null, float? right = null, float? bottom = null, float? left = null) where T : VisualElement
     {

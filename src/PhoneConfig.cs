@@ -38,6 +38,9 @@ public class PhoneConfig
     public bool rinkAudio = true;
     // How loud the other person's rink sounds, 0..1.
     public float rinkVolume = 0.35f;
+    // Settings > Appearance: color theme and body shape ids (see Theme.All, PhoneShape.All).
+    public string theme = "midnight";
+    public string phoneShape = "slab";
 
     // The mod folder that holds shared data. The DLL itself lives in a B<build> sub-folder.
     public static string ModRoot
