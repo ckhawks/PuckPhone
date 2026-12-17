@@ -25,6 +25,8 @@ public class Contact
     public string Status = "offline";
     // Unix ms of their last disconnect, 0 when unknown.
     public long LastSeen;
+    // Their short profile status line, empty when unset.
+    public string StatusText = "";
 
     public bool Away => Online && Status == "away";
     public bool DoNotDisturb => Online && Status == "dnd";
@@ -127,6 +129,7 @@ public static class Json
             Online = token?["online"]?.Type == JTokenType.Boolean && (bool)token["online"],
             Status = Str(token, "status") == "" ? "offline" : Str(token, "status"),
             LastSeen = token?["lastSeen"]?.Type == JTokenType.Integer ? (long)token["lastSeen"] : 0,
+            StatusText = Str(token, "statusText"),
         };
     }
 

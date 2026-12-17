@@ -9,6 +9,7 @@
     <Compile Include="..\src\QuickReplies.cs" Link="QuickReplies.cs" />
     <Compile Include="..\src\PhoneNumber.cs" Link="PhoneNumber.cs" />
     <Compile Include="..\src\camera\PhotoMath.cs" Link="PhotoMath.cs" />
+    <Compile Include="..\src\social\SocialModel.cs" Link="SocialModel.cs" />
   </ItemGroup>
 
   <ItemGroup>

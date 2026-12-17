@@ -104,6 +104,10 @@ public class ContactsScreen : PhoneScreen
         foreach (Contact contact in contacts)
         {
             string subtitle = contact.Number + "  ·  " + contact.Presence();
+            if (contact.StatusText != "")
+            {
+                subtitle = contact.StatusText + "\n" + subtitle;
+            }
             VisualElement avatar = Ui.Avatar(contact.SteamId, contact.Name, 36);
             Ui.AddStatusDot(avatar, contact, 11);
             ListRow(avatar, contact.Name, subtitle, "", () =>
@@ -154,6 +158,19 @@ public class ContactScreen : PhoneScreen
         Label status = Ui.Label(contact.Presence(), 12, Ui.StatusColor(contact));
         status.style.marginTop = 6;
         top.Add(status);
+        if (contact.StatusText != "")
+        {
+            // Their status line in a soft bubble, like a profile note.
+            Label note = Ui.Wrapped(Ui.Label(contact.StatusText, 12, Ui.Text));
+            note.style.unityFontStyleAndWeight = FontStyle.Italic;
+            note.style.unityTextAlign = TextAnchor.MiddleCenter;
+            note.style.marginTop = 10;
+            note.style.maxWidth = 230;
+            Ui.Padding(note, 6, 12);
+            Ui.Radius(note, 14);
+            note.style.backgroundColor = Ui.Surface;
+            top.Add(note);
+        }
         Root.Add(top);
 
         VisualElement actions = Ui.Row(14);
