@@ -1,0 +1,130 @@
+using System.Collections.Generic;
+using System.Linq;
+
+namespace PuckPhone;
+
+public class RecentCall
+{
+    public string PeerSteamId;
+    public bool Outgoing;
+    public bool Missed;
+    public float Seconds;
+}
+
+// Everything the relay has told us. Screens read from here and rebuild when Revision changes.
+public class PhoneData
+{
+    public int Revision { get; private set; }
+    public bool Connected;
+    public string MySteamId = "";
+    public string MyName = "";
+    public string MyNumber = "";
+    public List<AreaCode> AreaCodes = new List<AreaCode>();
+    public readonly Dictionary<string, Contact> Contacts = new Dictionary<string, Contact>();
+    // People we have threads or calls with who are not contacts. Shown by number only.
+    public readonly Dictionary<string, Contact> People = new Dictionary<string, Contact>();
+    public readonly Dictionary<string, List<TextMessage>> Threads = new Dictionary<string, List<TextMessage>>();
+    public readonly Dictionary<string, int> Unread = new Dictionary<string, int>();
+    public readonly List<RecentCall> Recents = new List<RecentCall>();
+    public CallState Call = new CallState { Phase = CallPhase.None };
+    // Last error from the relay, shown on the screen that caused it.
+    public string LastError = "";
+
+    public bool HasNumber => MyNumber != "";
+    public int TotalUnread => Unread.Values.Sum();
+
+    public void Touch()
+    {
+        Revision++;
+    }
+
+    public void Clear()
+    {
+        MyNumber = "";
+        AreaCodes.Clear();
+        Contacts.Clear();
+        People.Clear();
+        Threads.Clear();
+        Unread.Clear();
+        Touch();
+    }
+
+    public Contact ContactOrStranger(string steamId)
+    {
+        if (Contacts.TryGetValue(steamId, out Contact contact))
+        {
+            return contact;
+        }
+        if (People.TryGetValue(steamId, out Contact person))
+        {
+            return person;
+        }
+        return new Contact { SteamId = steamId, Name = "Unknown", Number = "" };
+    }
+
+    public void RememberStranger(Contact person)
+    {
+        if (person == null || person.SteamId == "" || Contacts.ContainsKey(person.SteamId))
+        {
+            return;
+        }
+        person.Name = person.Number != "" ? person.Number : "Unknown";
+        People[person.SteamId] = person;
+    }
+
+    public void AddMessage(string peer, TextMessage message)
+    {
+        if (!Threads.TryGetValue(peer, out List<TextMessage> thread))
+        {
+            thread = new List<TextMessage>();
+            Threads[peer] = thread;
+        }
+        if (message.Id != "" && thread.Any(m => m.Id == message.Id))
+        {
+            return;
+        }
+        thread.Add(message);
+        Touch();
+    }
+
+    // Thread peers, most recent conversation first.
+    public List<string> ThreadOrder()
+    {
+        return Threads
+            .Where(pair => pair.Value.Count > 0)
+            .OrderByDescending(pair => pair.Value[pair.Value.Count - 1].At)
+            .Select(pair => pair.Key)
+            .ToList();
+    }
+
+    // How many messages they sent in a row at the end of the thread.
+    public int UnansweredFrom(string peer)
+    {
+        if (!Threads.TryGetValue(peer, out List<TextMessage> thread))
+        {
+            return 0;
+        }
+        int count = 0;
+        for (int i = thread.Count - 1; i >= 0 && thread[i].From == peer; i--)
+        {
+            count++;
+        }
+        return count;
+    }
+
+    public string LastIncomingFrom(string peer)
+    {
+        if (!Threads.TryGetValue(peer, out List<TextMessage> thread))
+        {
+            return "";
+        }
+        for (int i = thread.Count - 1; i >= 0; i--)
+        {
+            if (thread[i].From == peer)
+            {
+                return thread[i].Body;
+            }
+        }
+        return "";
+    }
+}

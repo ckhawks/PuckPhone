@@ -1,0 +1,388 @@
+// Local stand-in for the puckstats /phone relay. Same message protocol, in-memory state saved to
+// data.json, no auth (it trusts the steamId in hello). Includes a bot contact, Test Buddy, so one
+// person can test texting and calls alone.
+//
+//   npm install
+//   npm start            (listens on ws://127.0.0.1:8787, or PORT)
+
+import { WebSocketServer } from "ws";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+const PORT = Number(process.env.PORT || 8787);
+const DATA_FILE = process.env.DATA_FILE || path.join(path.dirname(fileURLToPath(import.meta.url)), "data.json");
+const RING_TIMEOUT_MS = 30000;
+
+const AREA_CODES = [
+  { tag: "TRL", name: "1Toaster's Rink", kind: "community" },
+  { tag: "MOCK", name: "Mock Community", kind: "community" },
+  { tag: "PUCK", name: "Puck", kind: "default" },
+  { tag: "PUCH", name: "Puck Hub", kind: "default" },
+  { tag: "NA", name: "North America", kind: "region" },
+  { tag: "EU", name: "Europe", kind: "region" },
+  { tag: "SA", name: "South America", kind: "region" },
+  { tag: "OCE", name: "Oceania", kind: "region" },
+  { tag: "ASIA", name: "Asia", kind: "region" },
+];
+// Never assignable to players.
+const RESERVED_TAGS = new Set(["SRV"]);
+
+const BOT_ID = "bot-test-buddy";
+
+// ---- State ----
+
+let db = {
+  users: {},      // steamId -> { steamId, name, number, contacts: [steamId] }
+  messages: [],   // { id, from, to, body, at }
+};
+try {
+  db = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
+} catch {
+  // First run.
+}
+db.users[BOT_ID] = { steamId: BOT_ID, name: "Test Buddy", number: "PUCK-00042", contacts: [], ...db.users[BOT_ID] };
+
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2)), 300);
+}
+
+const sockets = new Map();   // steamId -> Set<ws>
+const presence = new Map();  // steamId -> { key, name }
+const calls = new Map();     // callId -> { id, from, to, state, timer }
+
+// ---- Helpers ----
+
+function send(ws, message) {
+  if (ws.readyState === ws.OPEN) {
+    ws.send(JSON.stringify(message));
+  }
+}
+
+function sendTo(steamId, message) {
+  if (steamId === BOT_ID) {
+    botReceive(message);
+    return;
+  }
+  for (const ws of sockets.get(steamId) || []) {
+    send(ws, message);
+  }
+}
+
+function isOnline(steamId) {
+  return steamId === BOT_ID || (sockets.get(steamId)?.size ?? 0) > 0;
+}
+
+function contactJson(steamId) {
+  const user = db.users[steamId];
+  const where = presence.get(steamId);
+  return {
+    steamId,
+    name: user?.name ?? "Unknown",
+    number: user?.number ?? "",
+    online: isOnline(steamId),
+    server: steamId === BOT_ID ? "Bot Rink" : where?.name ?? "",
+  };
+}
+
+function digitsFor(steamId) {
+  const hash = crypto.createHash("sha256").update(steamId).digest();
+  return hash.readUInt32BE(0) % 100000;
+}
+
+function numberTaken(number, exceptSteamId) {
+  return Object.values(db.users).some(u => u.number === number && u.steamId !== exceptSteamId);
+}
+
+// Keep the user's digits when they can, bump to the next free ones when someone has them.
+function assignNumber(user, tag) {
+  const current = user.number ? Number(user.number.split("-")[1]) : digitsFor(user.steamId);
+  for (let i = 0; i < 100000; i++) {
+    const digits = String((current + i) % 100000).padStart(5, "0");
+    const number = `${tag}-${digits}`;
+    if (!numberTaken(number, user.steamId)) {
+      return number;
+    }
+  }
+  return null;
+}
+
+function watchersOf(steamId) {
+  return Object.values(db.users).filter(u => u.contacts.includes(steamId)).map(u => u.steamId);
+}
+
+function broadcastContact(steamId) {
+  const json = contactJson(steamId);
+  for (const watcher of watchersOf(steamId)) {
+    sendTo(watcher, { type: "contact", contact: json });
+  }
+}
+
+function deliverMessage(from, to, body) {
+  const message = { id: crypto.randomUUID(), from, to, body, at: Date.now() };
+  db.messages.push(message);
+  if (db.messages.length > 5000) {
+    db.messages.splice(0, db.messages.length - 5000);
+  }
+  save();
+  sendTo(from, { type: "message", message });
+  sendTo(to, { type: "message", message, sender: contactJson(from) });
+}
+
+// ---- Calls ----
+
+function activeCallOf(steamId) {
+  for (const call of calls.values()) {
+    if (call.from === steamId || call.to === steamId) {
+      return call;
+    }
+  }
+  return null;
+}
+
+function endCall(call, reasonForCaller, reasonForCallee) {
+  clearTimeout(call.timer);
+  calls.delete(call.id);
+  sendTo(call.from, { type: "call_ended", callId: call.id, reason: reasonForCaller });
+  sendTo(call.to, { type: "call_ended", callId: call.id, reason: reasonForCallee });
+}
+
+function startCall(from, to, ws) {
+  if (!isOnline(to)) {
+    send(ws, { type: "error", code: "call_failed", message: "Not available" });
+    return;
+  }
+  if (activeCallOf(to) || activeCallOf(from)) {
+    send(ws, { type: "error", code: "call_failed", message: "Busy" });
+    return;
+  }
+  const call = { id: crypto.randomUUID(), from, to, state: "ringing" };
+  call.timer = setTimeout(() => endCall(call, "No answer", "Missed call"), RING_TIMEOUT_MS);
+  calls.set(call.id, call);
+  sendTo(from, { type: "call_ringing", callId: call.id, to });
+  sendTo(to, { type: "call_incoming", callId: call.id, from, contact: contactJson(from) });
+}
+
+// ---- Test Buddy ----
+
+const BOT_LINES = [
+  "lol",
+  "u playing rn",
+  "whats the score",
+  "im in a game, cant talk",
+  "who is this",
+  "gg ez",
+  "my team is selling so hard",
+  "ok",
+];
+
+function botReceive(message) {
+  if (message.type === "message" && message.message.to === BOT_ID) {
+    const from = message.message.from;
+    const body = message.message.body.toLowerCase();
+    if (body.includes("call me")) {
+      setTimeout(() => startCall(BOT_ID, from, { readyState: 0 }), 1500);
+      setTimeout(() => deliverMessage(BOT_ID, from, "calling u"), 800);
+      return;
+    }
+    const line = BOT_LINES[Math.floor(Math.random() * BOT_LINES.length)];
+    setTimeout(() => deliverMessage(BOT_ID, from, line), 1200 + Math.random() * 1500);
+  }
+  if (message.type === "call_incoming") {
+    // Pick up after a few rings.
+    setTimeout(() => {
+      const call = calls.get(message.callId);
+      if (call && call.state === "ringing") {
+        call.state = "active";
+        clearTimeout(call.timer);
+        sendTo(call.from, { type: "call_active", callId: call.id });
+      }
+    }, 3500);
+  }
+}
+
+// ---- Socket handling ----
+
+const wss = new WebSocketServer({ port: PORT });
+console.log(`PuckPhone mock relay on ws://127.0.0.1:${PORT}`);
+
+wss.on("connection", ws => {
+  let me = null;
+
+  ws.on("message", raw => {
+    let message;
+    try {
+      message = JSON.parse(raw.toString());
+    } catch {
+      return;
+    }
+    if (message.type === "hello") {
+      onHello(message);
+      return;
+    }
+    if (!me) {
+      send(ws, { type: "error", code: "not_ready", message: "Say hello first" });
+      return;
+    }
+    const user = db.users[me];
+    switch (message.type) {
+      case "presence":
+        presence.set(me, { key: message.server?.key ?? "", name: message.server?.name ?? "" });
+        broadcastContact(me);
+        break;
+
+      case "setup": {
+        const tag = String(message.tag || "").toUpperCase();
+        if (RESERVED_TAGS.has(tag) || !AREA_CODES.some(a => a.tag === tag)) {
+          send(ws, { type: "error", code: "bad_tag", message: "That area is not available." });
+          return;
+        }
+        const number = assignNumber(user, tag);
+        if (!number) {
+          send(ws, { type: "error", code: "full", message: "That area is full." });
+          return;
+        }
+        user.number = number;
+        save();
+        console.log(`${user.name} is now ${number}`);
+        send(ws, { type: "me", number });
+        broadcastContact(me);
+        greetOnce(me);
+        break;
+      }
+
+      case "add_contact": {
+        const number = String(message.number || "").toUpperCase();
+        const target = Object.values(db.users).find(u => u.number === number);
+        if (!target) {
+          send(ws, { type: "error", code: "not_found", message: "No one has that number." });
+          return;
+        }
+        if (target.steamId === me) {
+          send(ws, { type: "error", code: "self", message: "That is your own number." });
+          return;
+        }
+        if (!user.contacts.includes(target.steamId)) {
+          user.contacts.push(target.steamId);
+          save();
+        }
+        send(ws, { type: "contact", contact: contactJson(target.steamId) });
+        break;
+      }
+
+      case "send": {
+        const to = String(message.to || "");
+        const body = String(message.body || "").slice(0, 300).trim();
+        if (!db.users[to] || !body) {
+          return;
+        }
+        deliverMessage(me, to, body);
+        break;
+      }
+
+      case "call":
+        startCall(me, String(message.to || ""), ws);
+        break;
+
+      case "answer": {
+        const call = calls.get(message.callId);
+        if (call && call.to === me && call.state === "ringing") {
+          call.state = "active";
+          clearTimeout(call.timer);
+          sendTo(call.from, { type: "call_active", callId: call.id });
+          sendTo(call.to, { type: "call_active", callId: call.id });
+        }
+        break;
+      }
+
+      case "decline": {
+        const call = calls.get(message.callId);
+        if (call && call.to === me) {
+          endCall(call, message.reason === "busy" ? "Busy" : "Declined", "Declined");
+        }
+        break;
+      }
+
+      case "hangup": {
+        const call = calls.get(message.callId) || activeCallOf(me);
+        if (call && (call.from === me || call.to === me)) {
+          const wasRinging = call.state === "ringing";
+          endCall(call, "Call ended", wasRinging ? "Missed call" : "Call ended");
+        }
+        break;
+      }
+    }
+  });
+
+  ws.on("close", () => {
+    if (!me) {
+      return;
+    }
+    sockets.get(me)?.delete(ws);
+    if (!isOnline(me)) {
+      presence.delete(me);
+      const call = activeCallOf(me);
+      if (call) {
+        endCall(call, "Connection lost", "Connection lost");
+      }
+      broadcastContact(me);
+    }
+  });
+
+  function onHello(message) {
+    const steamId = String(message.steamId || "");
+    if (!steamId || steamId === BOT_ID) {
+      send(ws, { type: "error", code: "bad_hello", message: "No steamId" });
+      return;
+    }
+    me = steamId;
+    let user = db.users[steamId];
+    if (!user) {
+      user = { steamId, name: "", number: "", contacts: [BOT_ID] };
+      db.users[steamId] = user;
+    }
+    user.name = String(message.name || user.name || "Player").slice(0, 32);
+    save();
+    if (!sockets.has(steamId)) {
+      sockets.set(steamId, new Set());
+    }
+    sockets.get(steamId).add(ws);
+    presence.set(steamId, { key: message.server?.key ?? "", name: message.server?.name ?? "" });
+    console.log(`hello from ${user.name} (${steamId}) ${user.number || "(no number)"}`);
+
+    send(ws, {
+      type: "welcome",
+      me: user.number ? { number: user.number } : null,
+      areaCodes: AREA_CODES,
+      contacts: user.contacts.map(contactJson),
+      messages: db.messages.filter(m => m.from === steamId || m.to === steamId).slice(-300),
+      people: peopleFor(steamId),
+    });
+    broadcastContact(steamId);
+
+    if (user.number) {
+      greetOnce(steamId);
+    }
+  }
+});
+
+// Test Buddy says hi once, so there is something in Messages right away.
+function greetOnce(steamId) {
+  if (!db.messages.some(m => m.from === BOT_ID && m.to === steamId)) {
+    setTimeout(() => deliverMessage(BOT_ID, steamId, "yo its test buddy. text me \"call me\" to test calls"), 4000);
+  }
+}
+
+// Everyone this user has a thread with but who is not in their contacts, so names resolve.
+function peopleFor(steamId) {
+  const user = db.users[steamId];
+  const ids = new Set();
+  for (const m of db.messages) {
+    if (m.from === steamId) ids.add(m.to);
+    if (m.to === steamId) ids.add(m.from);
+  }
+  return [...ids].filter(id => !user.contacts.includes(id)).map(contactJson);
+}

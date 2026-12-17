@@ -1,0 +1,48 @@
+using System;
+using System.IO;
+using Newtonsoft.Json;
+using UnityEngine;
+
+namespace PuckPhone;
+
+// <game>/config/PuckPhone/config.json. Written with defaults on first run so it is easy to find.
+public class PhoneConfig
+{
+    public string relayUrl = "ws://127.0.0.1:8787";
+
+    // Dev only: pretend to be another Steam account against the mock relay.
+    public string devSteamId = "";
+    public string devName = "";
+
+    // Fraction of screen height the phone takes up.
+    public float phoneScale = 0.42f;
+    public bool leftSide = false;
+    public float ringVolume = 0.6f;
+
+    public static string Directory => Path.Combine(Path.GetDirectoryName(Application.dataPath), "config", "PuckPhone");
+
+    public static PhoneConfig Load()
+    {
+        string path = Path.Combine(Directory, "config.json");
+        try
+        {
+            if (File.Exists(path))
+            {
+                PhoneConfig loaded = JsonConvert.DeserializeObject<PhoneConfig>(File.ReadAllText(path));
+                if (loaded != null)
+                {
+                    return loaded;
+                }
+            }
+            PhoneConfig fresh = new PhoneConfig();
+            System.IO.Directory.CreateDirectory(Directory);
+            File.WriteAllText(path, JsonConvert.SerializeObject(fresh, Formatting.Indented));
+            return fresh;
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"Could not read {path}, using defaults: {e.Message}");
+            return new PhoneConfig();
+        }
+    }
+}

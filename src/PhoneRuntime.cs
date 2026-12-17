@@ -1,0 +1,459 @@
+using System;
+using Newtonsoft.Json.Linq;
+using Steamworks;
+using UnityEngine;
+
+namespace PuckPhone;
+
+// Owns the relay connection, the data, the sounds and the view, and turns relay messages into state.
+public class PhoneRuntime : MonoBehaviour
+{
+    public static PhoneRuntime Instance { get; private set; }
+
+    public PhoneConfig Config { get; private set; }
+    public PhoneData Data { get; private set; }
+    public PhoneAudio Audio { get; private set; }
+    public GameWatcher Game { get; private set; }
+    public PhoneView View { get; private set; }
+
+    RelayClient relay;
+    bool helloSent;
+    string lastServerKey = "";
+    float nextPresenceCheck;
+    float callEndedHideAt = -1;
+    float outgoingTimeoutAt = -1;
+    const float OUTGOING_TIMEOUT = 35f;
+
+    void Awake()
+    {
+        Instance = this;
+        Config = PhoneConfig.Load();
+        Data = new PhoneData();
+        Audio = new PhoneAudio(this, Config.ringVolume);
+        Game = new GameWatcher();
+        View = new PhoneView(this);
+        relay = new RelayClient(Config.relayUrl);
+        relay.Start();
+        Plugin.Log($"Relay: {Config.relayUrl}");
+        LogKeyConflicts();
+    }
+
+    // The phone reads arrows, Enter and Backspace directly. Report any game action bound to them.
+    static void LogKeyConflicts()
+    {
+        string[] keys =
+        {
+            "/upArrow",
+            "/downArrow",
+            "/leftArrow",
+            "/rightArrow",
+            "/enter",
+            "/backspace",
+        };
+        try
+        {
+            foreach (UnityEngine.InputSystem.InputAction action in UnityEngine.InputSystem.InputSystem.actions)
+            {
+                if (action.name.StartsWith("Arrow"))
+                {
+                    continue;
+                }
+                foreach (UnityEngine.InputSystem.InputBinding binding in action.bindings)
+                {
+                    string path = binding.effectivePath ?? "";
+                    foreach (string key in keys)
+                    {
+                        if (path.EndsWith(key, StringComparison.OrdinalIgnoreCase))
+                        {
+                            Plugin.Log($"Key overlap: game action \"{action.name}\" is bound to {path}");
+                        }
+                    }
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"Could not check key bindings: {e.Message}");
+        }
+    }
+
+    void OnDestroy()
+    {
+        relay?.Dispose();
+        Game?.Dispose();
+        View?.Dispose();
+        if (Instance == this)
+        {
+            Instance = null;
+        }
+    }
+
+    void Update()
+    {
+        relay.Pump(Handle, Plugin.Log);
+        if (relay.IsConnected && !helloSent)
+        {
+            TrySendHello();
+        }
+        if (helloSent && Time.unscaledTime >= nextPresenceCheck)
+        {
+            nextPresenceCheck = Time.unscaledTime + 1f;
+            string key = GameWatcher.ServerKey;
+            if (key != lastServerKey)
+            {
+                lastServerKey = key;
+                relay.Send(new JObject { ["type"] = "presence", ["server"] = ServerJson() });
+            }
+        }
+        if (Data.Call.Phase == CallPhase.Ended && callEndedHideAt > 0 && Time.unscaledTime >= callEndedHideAt)
+        {
+            DismissEndedCall();
+        }
+        // The relay times out unanswered calls; this covers a relay that never answers at all.
+        if (Data.Call.Phase == CallPhase.Outgoing && outgoingTimeoutAt > 0 && Time.unscaledTime >= outgoingTimeoutAt)
+        {
+            relay.Send(new JObject { ["type"] = "hangup", ["callId"] = Data.Call.Id ?? "" });
+            FinishCall("No answer");
+        }
+        View.Tick();
+    }
+
+    void TrySendHello()
+    {
+        string steamId = Config.devSteamId;
+        string name = Config.devName;
+        if (string.IsNullOrEmpty(steamId))
+        {
+            if (!SteamManager.IsInitialized)
+            {
+                return;
+            }
+            steamId = SteamUser.GetSteamID().ToString();
+            name = SteamFriends.GetPersonaName();
+        }
+        Data.MySteamId = steamId;
+        Data.MyName = string.IsNullOrEmpty(name) ? "Player" : name;
+        lastServerKey = GameWatcher.ServerKey;
+        // TODO(puckstats relay): send a Steam web API ticket here. Requesting one re-triggers the
+        // game's own backend auth, so it must be shared with TRL's single cached ticket.
+        relay.Send(new JObject
+        {
+            ["type"] = "hello",
+            ["steamId"] = steamId,
+            ["name"] = Data.MyName,
+            ["version"] = Plugin.MOD_VERSION,
+            ["server"] = ServerJson(),
+        });
+        helloSent = true;
+    }
+
+    static JObject ServerJson()
+    {
+        return new JObject
+        {
+            ["key"] = GameWatcher.ServerKey,
+            ["name"] = GameWatcher.ServerName,
+        };
+    }
+
+    // ---- Actions the screens call ----
+
+    public void DismissEndedCall()
+    {
+        if (Data.Call.Phase != CallPhase.Ended)
+        {
+            return;
+        }
+        callEndedHideAt = -1;
+        Data.Call = new CallState { Phase = CallPhase.None };
+        Data.Touch();
+    }
+
+    public void ChooseAreaCode(string tag)
+    {
+        Data.LastError = "";
+        SendOrComplain(new JObject { ["type"] = "setup", ["tag"] = tag });
+    }
+
+    public void AddContact(string number)
+    {
+        Data.LastError = "";
+        SendOrComplain(new JObject { ["type"] = "add_contact", ["number"] = number });
+    }
+
+    bool SendOrComplain(JObject message)
+    {
+        if (relay.Send(message))
+        {
+            return true;
+        }
+        Data.LastError = "No service. Try again in a moment.";
+        Data.Touch();
+        return false;
+    }
+
+    public void SendText(string to, string body)
+    {
+        body = body?.Trim() ?? "";
+        if (body == "")
+        {
+            return;
+        }
+        if (body.Length > 300)
+        {
+            body = body.Substring(0, 300);
+        }
+        if (SendOrComplain(new JObject { ["type"] = "send", ["to"] = to, ["body"] = body }))
+        {
+            Audio.Send();
+        }
+    }
+
+    public void StartCall(string to)
+    {
+        if (Data.Call.Phase != CallPhase.None && Data.Call.Phase != CallPhase.Ended)
+        {
+            return;
+        }
+        Data.LastError = "";
+        Data.Call = new CallState { Phase = CallPhase.Outgoing, PeerSteamId = to };
+        Data.Touch();
+        if (!relay.Send(new JObject { ["type"] = "call", ["to"] = to }))
+        {
+            FinishCall("No service");
+            return;
+        }
+        outgoingTimeoutAt = Time.unscaledTime + OUTGOING_TIMEOUT;
+    }
+
+    public void AnswerCall()
+    {
+        if (Data.Call.Phase == CallPhase.Incoming)
+        {
+            Audio.StopRinging();
+            relay.Send(new JObject { ["type"] = "answer", ["callId"] = Data.Call.Id });
+        }
+    }
+
+    public void EndCall()
+    {
+        CallState call = Data.Call;
+        if (call.Phase == CallPhase.Incoming)
+        {
+            relay.Send(new JObject { ["type"] = "decline", ["callId"] = call.Id });
+        }
+        else if (call.Phase == CallPhase.Outgoing || call.Phase == CallPhase.Active)
+        {
+            relay.Send(new JObject { ["type"] = "hangup", ["callId"] = call.Id ?? "" });
+        }
+        else
+        {
+            return;
+        }
+        // Do not wait for the relay to confirm; ending a call should feel instant.
+        bool declining = call.Phase == CallPhase.Incoming;
+        FinishCall(declining ? "Declined" : "Call ended", declining);
+    }
+
+    public void MarkRead(string peer)
+    {
+        if (Data.Unread.Remove(peer))
+        {
+            Data.Touch();
+        }
+    }
+
+    // ---- Relay messages ----
+
+    void Handle(JObject message)
+    {
+        string type = Json.Str(message, "type");
+        switch (type)
+        {
+            case RelayClient.CONNECTED:
+                // helloSent is only reset on disconnect: Update may already have said hello
+                // before this queued event was pumped.
+                Data.Connected = true;
+                Data.Touch();
+                break;
+            case RelayClient.DISCONNECTED:
+                Data.Connected = false;
+                helloSent = false;
+                if (Data.Call.Phase != CallPhase.None && Data.Call.Phase != CallPhase.Ended)
+                {
+                    FinishCall("Connection lost");
+                }
+                Data.Touch();
+                break;
+            case "welcome":
+                OnWelcome(message);
+                break;
+            case "me":
+                Data.MyNumber = Json.Str(message, "number");
+                Data.Touch();
+                break;
+            case "area_codes":
+                Data.AreaCodes = Json.ParseAreaCodes(message["areaCodes"]);
+                Data.Touch();
+                break;
+            case "contact":
+                Contact contact = Json.ParseContact(message["contact"]);
+                if (contact.SteamId != "")
+                {
+                    Data.Contacts[contact.SteamId] = contact;
+                    Data.People.Remove(contact.SteamId);
+                    Data.Touch();
+                }
+                break;
+            case "message":
+                if (message["sender"] is JObject sender)
+                {
+                    Data.RememberStranger(Json.ParseContact(sender));
+                }
+                OnMessage(Json.ParseMessage(message["message"]));
+                break;
+            case "call_ringing":
+                if (Data.Call.Phase == CallPhase.Outgoing && string.IsNullOrEmpty(Data.Call.Id))
+                {
+                    Data.Call.Id = Json.Str(message, "callId");
+                    Data.Touch();
+                }
+                break;
+            case "call_incoming":
+                OnIncomingCall(message);
+                break;
+            case "call_active":
+                bool waiting = Data.Call.Phase == CallPhase.Outgoing || Data.Call.Phase == CallPhase.Incoming;
+                bool sameCall = string.IsNullOrEmpty(Data.Call.Id) || Data.Call.Id == Json.Str(message, "callId");
+                if (waiting && sameCall)
+                {
+                    outgoingTimeoutAt = -1;
+                    Data.Call.Id = Json.Str(message, "callId");
+                    Data.Call.Phase = CallPhase.Active;
+                    Data.Call.StartedAt = Time.realtimeSinceStartup;
+                    Audio.StopRinging();
+                    Data.Touch();
+                }
+                break;
+            case "call_ended":
+                if (Data.Call.Id == Json.Str(message, "callId") && Data.Call.Phase != CallPhase.Ended && Data.Call.Phase != CallPhase.None)
+                {
+                    FinishCall(Json.Str(message, "reason"));
+                }
+                break;
+            case "error":
+                Data.LastError = Json.Str(message, "message");
+                if (Json.Str(message, "code") == "call_failed" && Data.Call.Phase == CallPhase.Outgoing)
+                {
+                    FinishCall(Data.LastError);
+                }
+                Data.Touch();
+                break;
+        }
+    }
+
+    void OnWelcome(JObject message)
+    {
+        Data.Clear();
+        Data.Connected = true;
+        JToken me = message["me"];
+        Data.MyNumber = me != null && me.Type == JTokenType.Object ? Json.Str(me, "number") : "";
+        Data.AreaCodes = Json.ParseAreaCodes(message["areaCodes"]);
+        if (message["contacts"] is JArray contacts)
+        {
+            foreach (JToken token in contacts)
+            {
+                Contact contact = Json.ParseContact(token);
+                Data.Contacts[contact.SteamId] = contact;
+            }
+        }
+        if (message["people"] is JArray people)
+        {
+            foreach (JToken token in people)
+            {
+                Data.RememberStranger(Json.ParseContact(token));
+            }
+        }
+        if (message["messages"] is JArray messages)
+        {
+            foreach (JToken token in messages)
+            {
+                TextMessage text = Json.ParseMessage(token);
+                Data.AddMessage(text.From == Data.MySteamId ? text.To : text.From, text);
+            }
+        }
+        Data.Touch();
+    }
+
+    void OnMessage(TextMessage text)
+    {
+        bool incoming = text.From != Data.MySteamId;
+        string peer = incoming ? text.From : text.To;
+        Data.AddMessage(peer, text);
+        if (!incoming)
+        {
+            return;
+        }
+        if (View.IsThreadVisible(peer))
+        {
+            Audio.Tap();
+            return;
+        }
+        Data.Unread[peer] = (Data.Unread.TryGetValue(peer, out int count) ? count : 0) + 1;
+        Data.Touch();
+        Audio.Receive();
+        View.Notify(Data.ContactOrStranger(peer).Name, text.Body);
+    }
+
+    void OnIncomingCall(JObject message)
+    {
+        string from = Json.Str(message, "from");
+        string callId = Json.Str(message, "callId");
+        if (Data.Call.Phase != CallPhase.None && Data.Call.Phase != CallPhase.Ended)
+        {
+            relay.Send(new JObject { ["type"] = "decline", ["callId"] = callId, ["reason"] = "busy" });
+            return;
+        }
+        if (message["contact"] is JObject contactJson)
+        {
+            Contact contact = Json.ParseContact(contactJson);
+            if (Data.Contacts.ContainsKey(contact.SteamId))
+            {
+                Data.Contacts[contact.SteamId] = contact;
+            }
+            else
+            {
+                Data.RememberStranger(contact);
+            }
+        }
+        Data.Call = new CallState { Id = callId, PeerSteamId = from, Phase = CallPhase.Incoming, WasIncoming = true };
+        Data.Touch();
+        Audio.StartRinging();
+        View.ShowCall();
+    }
+
+    void FinishCall(string reason, bool declinedByMe = false)
+    {
+        outgoingTimeoutAt = -1;
+        CallState call = Data.Call;
+        Audio.StopRinging();
+        Audio.Hangup();
+        float seconds = call.Phase == CallPhase.Active ? Time.realtimeSinceStartup - call.StartedAt : 0;
+        Data.Recents.Insert(0, new RecentCall
+        {
+            PeerSteamId = call.PeerSteamId,
+            Outgoing = !call.WasIncoming,
+            Missed = call.Phase == CallPhase.Incoming && !declinedByMe,
+            Seconds = seconds,
+        });
+        if (Data.Recents.Count > 30)
+        {
+            Data.Recents.RemoveAt(Data.Recents.Count - 1);
+        }
+        call.EndReason = string.IsNullOrEmpty(reason) ? "Call ended" : reason;
+        call.EndedAt = Time.realtimeSinceStartup;
+        call.Phase = CallPhase.Ended;
+        callEndedHideAt = Time.unscaledTime + 2.5f;
+        Data.Touch();
+    }
+}

@@ -1,0 +1,215 @@
+using System;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace PuckPhone;
+
+// Inline-style helpers. The phone builds all of its UI in code, so there is no USS to load.
+public static class Ui
+{
+    public static readonly Color Text = new Color(1f, 1f, 1f, 1f);
+    public static readonly Color Muted = new Color(0.56f, 0.58f, 0.62f, 1f);
+    public static readonly Color ScreenDark = new Color(0.055f, 0.06f, 0.075f, 1f);
+    public static readonly Color Surface = new Color(0.105f, 0.115f, 0.14f, 1f);
+    public static readonly Color SurfaceRaised = new Color(0.15f, 0.16f, 0.19f, 1f);
+    public static readonly Color Divider = new Color(1f, 1f, 1f, 0.07f);
+    public static readonly Color Blue = new Color(0.184f, 0.482f, 1f, 1f);
+    public static readonly Color Green = new Color(0.2f, 0.78f, 0.35f, 1f);
+    public static readonly Color Red = new Color(1f, 0.23f, 0.19f, 1f);
+    public static readonly Color IncomingBubble = new Color(0.15f, 0.16f, 0.185f, 1f);
+
+    public static T Abs<T>(T element, float? top = null, float? right = null, float? bottom = null, float? left = null) where T : VisualElement
+    {
+        element.style.position = Position.Absolute;
+        if (top.HasValue)
+        {
+            element.style.top = top.Value;
+        }
+        if (right.HasValue)
+        {
+            element.style.right = right.Value;
+        }
+        if (bottom.HasValue)
+        {
+            element.style.bottom = bottom.Value;
+        }
+        if (left.HasValue)
+        {
+            element.style.left = left.Value;
+        }
+        return element;
+    }
+
+    public static VisualElement Box(string name = null)
+    {
+        VisualElement element = new VisualElement();
+        if (name != null)
+        {
+            element.name = name;
+        }
+        element.pickingMode = PickingMode.Ignore;
+        return element;
+    }
+
+    public static VisualElement Row(float gap = 0)
+    {
+        VisualElement row = Box();
+        row.style.flexDirection = FlexDirection.Row;
+        row.style.alignItems = Align.Center;
+        if (gap > 0)
+        {
+            row.userData = new Gap(gap);
+        }
+        return row;
+    }
+
+    // Inline styles have no flex gap, so rows remember theirs and ApplyGaps turns it into margins.
+    public sealed class Gap
+    {
+        public readonly float Size;
+
+        public Gap(float size)
+        {
+            Size = size;
+        }
+    }
+
+    public static void ApplyGaps(VisualElement root)
+    {
+        root.Query<VisualElement>().ForEach(element =>
+        {
+            if (element.userData is Gap gap)
+            {
+                for (int i = 1; i < element.childCount; i++)
+                {
+                    element[i].style.marginLeft = gap.Size;
+                }
+            }
+        });
+    }
+
+    public static Label Label(string text, float size, Color color, FontStyle weight = FontStyle.Normal)
+    {
+        Label label = new Label(text);
+        label.pickingMode = PickingMode.Ignore;
+        label.style.fontSize = size;
+        label.style.color = color;
+        label.style.unityFontStyleAndWeight = weight;
+        label.style.marginTop = 0;
+        label.style.marginBottom = 0;
+        label.style.marginLeft = 0;
+        label.style.marginRight = 0;
+        label.style.paddingTop = 0;
+        label.style.paddingBottom = 0;
+        label.style.paddingLeft = 0;
+        label.style.paddingRight = 0;
+        label.style.whiteSpace = WhiteSpace.NoWrap;
+        label.style.overflow = Overflow.Hidden;
+        label.style.textOverflow = TextOverflow.Ellipsis;
+        return label;
+    }
+
+    public static Label Wrapped(Label label)
+    {
+        label.style.whiteSpace = WhiteSpace.Normal;
+        label.style.textOverflow = TextOverflow.Clip;
+        return label;
+    }
+
+    public static void Radius(VisualElement element, float radius)
+    {
+        element.style.borderTopLeftRadius = radius;
+        element.style.borderTopRightRadius = radius;
+        element.style.borderBottomLeftRadius = radius;
+        element.style.borderBottomRightRadius = radius;
+    }
+
+    public static void Radius(VisualElement element, float topLeft, float topRight, float bottomRight, float bottomLeft)
+    {
+        element.style.borderTopLeftRadius = topLeft;
+        element.style.borderTopRightRadius = topRight;
+        element.style.borderBottomRightRadius = bottomRight;
+        element.style.borderBottomLeftRadius = bottomLeft;
+    }
+
+    public static void Padding(VisualElement element, float vertical, float horizontal)
+    {
+        element.style.paddingTop = vertical;
+        element.style.paddingBottom = vertical;
+        element.style.paddingLeft = horizontal;
+        element.style.paddingRight = horizontal;
+    }
+
+    public static void Border(VisualElement element, float width, Color color)
+    {
+        element.style.borderTopWidth = width;
+        element.style.borderBottomWidth = width;
+        element.style.borderLeftWidth = width;
+        element.style.borderRightWidth = width;
+        element.style.borderTopColor = color;
+        element.style.borderBottomColor = color;
+        element.style.borderLeftColor = color;
+        element.style.borderRightColor = color;
+    }
+
+    public static void Size(VisualElement element, float width, float height)
+    {
+        element.style.width = width;
+        element.style.height = height;
+        element.style.flexShrink = 0;
+    }
+
+    public static Color Hex(string hex)
+    {
+        return ColorUtility.TryParseHtmlString(hex, out Color color) ? color : Color.magenta;
+    }
+
+    // Stable per-player color pair for avatars.
+    public static (Color, Color) AvatarColors(string seed)
+    {
+        (string, string)[] pairs =
+        {
+            ("#ff9a3c", "#ff4d6d"),
+            ("#4facfe", "#2b5cff"),
+            ("#43e97b", "#16a36a"),
+            ("#a18cd1", "#6a3cff"),
+            ("#f6d365", "#fd8f3a"),
+            ("#5ee7df", "#2a9db8"),
+            ("#ff6fb5", "#c2185b"),
+        };
+        int hash = 17;
+        foreach (char c in seed ?? "")
+        {
+            hash = hash * 31 + c;
+        }
+        (string a, string b) = pairs[Math.Abs(hash % pairs.Length)];
+        return (Hex(a), Hex(b));
+    }
+
+    public static VisualElement Avatar(string seed, string name, float size)
+    {
+        (Color top, Color bottom) = AvatarColors(seed);
+        VisualElement avatar = Box();
+        Size(avatar, size, size);
+        Radius(avatar, size / 2);
+        avatar.style.backgroundImage = Textures.Vertical(top, bottom);
+        avatar.style.alignItems = Align.Center;
+        avatar.style.justifyContent = Justify.Center;
+        string initial = string.IsNullOrEmpty(name) ? "?" : name.Substring(0, 1).ToUpperInvariant();
+        avatar.Add(Label(initial, size * 0.44f, Color.white, FontStyle.Bold));
+        return avatar;
+    }
+
+    public static string Clock()
+    {
+        return DateTime.Now.ToString("H:mm");
+    }
+
+    public static string Duration(float seconds)
+    {
+        int total = Mathf.Max(0, Mathf.FloorToInt(seconds));
+        return total >= 3600
+            ? $"{total / 3600}:{total / 60 % 60:00}:{total % 60:00}"
+            : $"{total / 60:00}:{total % 60:00}";
+    }
+}

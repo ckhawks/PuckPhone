@@ -1,0 +1,674 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+namespace PuckPhone;
+
+// The phone on screen: frame, status bar, screen stack, slide animation, notifications,
+// arrow-key input and the typing box. Lives in the game's UI Toolkit panel.
+public class PhoneView : IDisposable
+{
+    // Layout size in points before scaling to the screen.
+    public const float WIDTH = 300;
+    public const float HEIGHT = 620;
+
+    public static bool IsTyping => instance != null && instance.typing;
+    public static bool IsOpenNow => instance != null && instance.isOpen;
+    static PhoneView instance;
+
+    readonly PhoneRuntime phone;
+    readonly VisualElement overlay = Ui.Box("PuckPhone");
+    readonly VisualElement body = Ui.Box();
+    readonly VisualElement screen = Ui.Box();
+    readonly VisualElement content = Ui.Box();
+    readonly VisualElement statusBar;
+    readonly Label statusTime;
+    readonly VisualElement statusBars;
+    readonly VisualElement toast = Ui.Box();
+    readonly Label toastTitle;
+    readonly Label toastBody;
+    readonly List<PhoneScreen> stack = new List<PhoneScreen>();
+    CallScreen callScreen;
+
+    bool isOpen;
+    bool openedForCall;
+    float openProgress;
+    float toastUntil = -1;
+    float toastSlide = 1f;
+    int builtRevision = -1;
+    string fontSource;
+    UIManager uiManager;
+    float nextManagerSearch;
+    float nextFontSearch;
+
+    // Typing box.
+    bool typing;
+    int typingStartedFrame = -1;
+    int typingEndedFrame = -1;
+    VisualElement typeBox;
+    TextField typeField;
+    Action<string> typeSubmit;
+
+    public PhoneView(PhoneRuntime phone)
+    {
+        this.phone = phone;
+        instance = this;
+
+        overlay.style.position = Position.Absolute;
+        overlay.style.left = 0;
+        overlay.style.right = 0;
+        overlay.style.top = 0;
+        overlay.style.bottom = 0;
+
+        // Body: the metal frame around the screen.
+        Ui.Abs(body, bottom: 0);
+        Ui.Size(body, WIDTH, HEIGHT);
+        Ui.Radius(body, 46);
+        Ui.Padding(body, 9, 9);
+        body.style.backgroundImage = Textures.Vertical(Ui.Hex("#4a505a"), Ui.Hex("#17191d"));
+        Ui.Border(body, 1.5f, Ui.Hex("#6b717b"));
+        overlay.Add(body);
+
+        screen.style.flexGrow = 1;
+        Ui.Radius(screen, 38);
+        screen.style.overflow = Overflow.Hidden;
+        screen.style.backgroundColor = Ui.ScreenDark;
+        body.Add(screen);
+
+        // Content first so the status bar, island and home bar draw over full-bleed screens.
+        content.style.flexGrow = 1;
+        content.style.paddingTop = 40;
+        screen.Add(content);
+
+        statusBar = Ui.Abs(Ui.Row(), top: 0, left: 0, right: 0);
+        statusBar.style.height = 40;
+        statusBar.style.flexShrink = 0;
+        statusBar.style.justifyContent = Justify.SpaceBetween;
+        statusBar.style.paddingLeft = 30;
+        statusBar.style.paddingRight = 26;
+        statusTime = Ui.Label("", 13, Ui.Text, FontStyle.Bold);
+        statusBar.Add(statusTime);
+        statusBars = Ui.Row(2);
+        statusBars.style.alignItems = Align.FlexEnd;
+        statusBar.Add(statusBars);
+        for (int i = 0; i < 4; i++)
+        {
+            VisualElement bar = Ui.Box();
+            Ui.Size(bar, 3.5f, 4 + i * 2.5f);
+            Ui.Radius(bar, 1);
+            statusBars.Add(bar);
+        }
+        screen.Add(statusBar);
+
+        VisualElement island = Ui.Abs(Ui.Box(), top: 11);
+        Ui.Size(island, 86, 25);
+        Ui.Radius(island, 13);
+        island.style.backgroundColor = Color.black;
+        island.style.left = (WIDTH - 18 - 86) / 2f;
+        screen.Add(island);
+
+        VisualElement homeBar = Ui.Abs(Ui.Box(), bottom: 7);
+        Ui.Size(homeBar, 100, 4);
+        Ui.Radius(homeBar, 2);
+        homeBar.style.left = (WIDTH - 18 - 100) / 2f;
+        homeBar.style.backgroundColor = new Color(1, 1, 1, 0.55f);
+        screen.Add(homeBar);
+
+        // Notification banner shown above the phone's spot while it is put away.
+        Ui.Abs(toast, bottom: 24);
+        toast.style.width = 300;
+        Ui.Radius(toast, 16);
+        Ui.Padding(toast, 10, 14);
+        toast.style.backgroundColor = new Color(0.12f, 0.13f, 0.16f, 0.96f);
+        Ui.Border(toast, 1, new Color(1, 1, 1, 0.08f));
+        VisualElement toastRow = Ui.Row(10);
+        VisualElement toastIcon = Ui.Box();
+        Ui.Size(toastIcon, 30, 30);
+        Ui.Radius(toastIcon, 8);
+        toastIcon.style.backgroundImage = Textures.Vertical(Ui.Hex("#5ce16b"), Ui.Hex("#1fb93a"));
+        toastIcon.style.alignItems = Align.Center;
+        toastIcon.style.justifyContent = Justify.Center;
+        toastIcon.Add(Icons.Make(Glyph.Chat, 18, Color.white));
+        toastRow.Add(toastIcon);
+        VisualElement toastText = Ui.Box();
+        toastText.style.flexShrink = 1;
+        toastText.style.minWidth = 0;
+        toastTitle = Ui.Label("", 13, Ui.Text, FontStyle.Bold);
+        toastBody = Ui.Label("", 13, new Color(0.85f, 0.86f, 0.9f));
+        toastText.Add(toastTitle);
+        toastText.Add(toastBody);
+        toastRow.Add(toastText);
+        toast.Add(toastRow);
+        Label hint = Ui.Label("Up arrow to open", 10, Ui.Muted);
+        hint.style.marginTop = 4;
+        hint.style.alignSelf = Align.FlexEnd;
+        toast.Add(hint);
+        toast.style.display = DisplayStyle.None;
+        overlay.Add(toast);
+
+        overlay.style.display = DisplayStyle.None;
+        Ui.ApplyGaps(overlay);
+    }
+
+    public void Dispose()
+    {
+        overlay.RemoveFromHierarchy();
+        if (instance == this)
+        {
+            instance = null;
+        }
+    }
+
+    // ---- Public API for the runtime ----
+
+    public void Open()
+    {
+        if (isOpen)
+        {
+            return;
+        }
+        isOpen = true;
+        toastUntil = -1;
+        if (stack.Count == 0)
+        {
+            ResetToHome();
+        }
+        builtRevision = -1;
+    }
+
+    public void Close()
+    {
+        if (typing)
+        {
+            CancelTyping();
+        }
+        isOpen = false;
+        openedForCall = false;
+    }
+
+    public void ShowCall()
+    {
+        CancelTyping();
+        if (!isOpen)
+        {
+            openedForCall = true;
+        }
+        Open();
+    }
+
+    // The call screen went away. If the phone only came up for the call, put it back down.
+    void OnCallGone()
+    {
+        if (openedForCall)
+        {
+            openedForCall = false;
+            Close();
+        }
+    }
+
+    public void Notify(string title, string text)
+    {
+        if (isOpen)
+        {
+            return;
+        }
+        toastTitle.text = title;
+        toastBody.text = text;
+        toastUntil = Time.unscaledTime + 4f;
+    }
+
+    public bool IsThreadVisible(string peer)
+    {
+        return isOpen && Top is ThreadScreen thread && thread.Peer == peer && phone.Data.Call.Phase == CallPhase.None;
+    }
+
+    public void Push(PhoneScreen next)
+    {
+        phone.Data.LastError = "";
+        stack.Add(next);
+        next.Rebuild();
+        ShowTop();
+    }
+
+    public void Pop()
+    {
+        if (stack.Count > 1)
+        {
+            phone.Data.LastError = "";
+            stack.RemoveAt(stack.Count - 1);
+            Top.Rebuild();
+            ShowTop();
+        }
+    }
+
+    public void ReplaceTop(PhoneScreen next)
+    {
+        if (stack.Count > 0)
+        {
+            stack.RemoveAt(stack.Count - 1);
+        }
+        Push(next);
+    }
+
+    public void ResetToHome()
+    {
+        stack.Clear();
+        Push(phone.Data.HasNumber || !phone.Data.Connected ? new HomeScreen(phone) : new SetupScreen(phone, false));
+    }
+
+    PhoneScreen Top => stack.Count > 0 ? stack[stack.Count - 1] : null;
+
+    PhoneScreen Visible => phone.Data.Call.Phase != CallPhase.None ? callScreen ??= new CallScreen(phone) : Top;
+
+    void ShowTop()
+    {
+        PhoneScreen visible = Visible;
+        if (visible == null)
+        {
+            return;
+        }
+        if (content.childCount != 1 || content[0] != visible.Root)
+        {
+            content.Clear();
+            content.Add(visible.Root);
+        }
+        bool dark = visible.DarkBackground;
+        Color statusColor = dark ? Ui.Text : Color.white;
+        statusTime.style.color = statusColor;
+        if (visible is HomeScreen)
+        {
+            screen.style.backgroundImage = Textures.Wallpaper(Ui.Hex("#1a1033"), Ui.Hex("#4f7cff"), new Vector2(0.25f, 0.2f), Ui.Hex("#c23cff"), new Vector2(0.85f, 0.85f));
+        }
+        else
+        {
+            screen.style.backgroundImage = StyleKeyword.None;
+        }
+    }
+
+    // ---- Typing ----
+
+    public void BeginTyping(string placeholder, Action<string> submit)
+    {
+        CancelTyping();
+        typeSubmit = submit;
+        typeBox = Ui.Abs(Ui.Box(), left: 10, right: 10, bottom: 18);
+        Ui.Radius(typeBox, 18);
+        Ui.Padding(typeBox, 6, 8);
+        typeBox.style.backgroundColor = Ui.SurfaceRaised;
+        Ui.Border(typeBox, 1, Ui.Blue);
+
+        typeField = new TextField();
+        typeField.maxLength = 300;
+        typeField.style.marginLeft = 0;
+        typeField.style.marginRight = 0;
+        typeField.style.fontSize = 14;
+        typeField.textEdition.placeholder = placeholder;
+        VisualElement input = typeField.Q(className: TextField.inputUssClassName);
+        if (input != null)
+        {
+            input.style.backgroundColor = new Color(0, 0, 0, 0);
+            Ui.Border(input, 0, Color.clear);
+            input.style.color = Ui.Text;
+        }
+        typeBox.Add(typeField);
+        Label hint = Ui.Label("Enter to send  ·  Esc to cancel", 10, Ui.Muted);
+        hint.style.marginLeft = 4;
+        hint.style.marginTop = 2;
+        typeBox.Add(hint);
+        typeField.RegisterCallback<KeyDownEvent>(OnTypeKey, TrickleDown.TrickleDown);
+        // The game's chat box relies on navigation events too; handle them as a fallback.
+        typeField.RegisterCallback<NavigationSubmitEvent>(e => SubmitTyping(), TrickleDown.TrickleDown);
+        typeField.RegisterCallback<NavigationCancelEvent>(e => CancelTyping(), TrickleDown.TrickleDown);
+        // Losing focus (a click elsewhere, a menu opening) must not leave game input blocked.
+        typeField.RegisterCallback<FocusOutEvent>(OnTypeFocusOut);
+        screen.Add(typeBox);
+        typing = true;
+        typingStartedFrame = Time.frameCount;
+        typeField.schedule.Execute(() => typeField.Focus());
+    }
+
+    void OnTypeKey(KeyDownEvent e)
+    {
+        if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
+        {
+            e.StopPropagation();
+            SubmitTyping();
+        }
+        else if (e.keyCode == KeyCode.Escape)
+        {
+            CancelTyping();
+            e.StopPropagation();
+        }
+    }
+
+    void OnTypeFocusOut(FocusOutEvent e)
+    {
+        // Focus moving into the field's own inner text element is not leaving it.
+        if (typeField == null || (e.relatedTarget is VisualElement next && (next == typeField || typeField.Contains(next))))
+        {
+            return;
+        }
+        CancelTyping();
+    }
+
+    void SubmitTyping()
+    {
+        // The Enter that opened the box can arrive here in the same frame; ignore it.
+        if (!typing || Time.frameCount == typingStartedFrame)
+        {
+            return;
+        }
+        string text = typeField.value;
+        Action<string> submit = typeSubmit;
+        EndTyping();
+        submit?.Invoke(text);
+    }
+
+    // Called from the pause patch: Escape cancels typing instead of opening the pause menu.
+    public static bool ConsumeEscape()
+    {
+        if (instance == null)
+        {
+            return false;
+        }
+        // The text field may have already handled this Escape earlier in the frame.
+        if (!instance.typing)
+        {
+            return instance.typingEndedFrame == Time.frameCount;
+        }
+        instance.CancelTyping();
+        return true;
+    }
+
+    public void CancelTyping()
+    {
+        if (typing)
+        {
+            phone.Audio.Back();
+        }
+        EndTyping();
+    }
+
+    void EndTyping()
+    {
+        if (!typing)
+        {
+            return;
+        }
+        typing = false;
+        typingEndedFrame = Time.frameCount;
+        typeField?.Blur();
+        typeBox?.RemoveFromHierarchy();
+        typeBox = null;
+        typeField = null;
+        typeSubmit = null;
+    }
+
+    // ---- Per frame ----
+
+    public void Tick()
+    {
+        if (!Attach())
+        {
+            return;
+        }
+
+        PhoneData data = phone.Data;
+        if (data.Revision != builtRevision && isOpen)
+        {
+            builtRevision = data.Revision;
+            if (data.Call.Phase == CallPhase.None && callScreen != null)
+            {
+                callScreen = null;
+                OnCallGone();
+            }
+            // First number assigned while on the setup screen: go home.
+            if (Top is SetupScreen setup && !setup.IsChange && data.HasNumber)
+            {
+                ResetToHome();
+            }
+            else if (Top is HomeScreen && !data.HasNumber && data.Connected && data.AreaCodes.Count > 0)
+            {
+                ResetToHome();
+            }
+            Visible?.Rebuild();
+            ShowTop();
+        }
+
+        HandleInput();
+        Visible?.Tick();
+        statusTime.text = Ui.Clock();
+        UpdateBars();
+        Animate();
+    }
+
+    // Adds the overlay to the game's UI root, again if the game rebuilt its UI.
+    bool Attach()
+    {
+        if (uiManager == null && Time.unscaledTime >= nextManagerSearch)
+        {
+            nextManagerSearch = Time.unscaledTime + 1f;
+            uiManager = UnityEngine.Object.FindAnyObjectByType<UIManager>();
+        }
+        VisualElement root = uiManager != null ? uiManager.RootVisualElement : null;
+        if (root == null)
+        {
+            return false;
+        }
+        if (overlay.parent != root)
+        {
+            overlay.RemoveFromHierarchy();
+            root.Add(overlay);
+            fontSource = null;
+        }
+        if (fontSource == null && Time.unscaledTime >= nextFontSearch)
+        {
+            nextFontSearch = Time.unscaledTime + 1f;
+            CopyGameFont(root);
+        }
+        if (root.IndexOf(overlay) != root.childCount - 1)
+        {
+            overlay.BringToFront();
+        }
+        return true;
+    }
+
+    void CopyGameFont(VisualElement root)
+    {
+        TextElement withFont = root.Query<TextElement>().Where(t => t != null && t.panel != null && (t.resolvedStyle.unityFontDefinition.fontAsset != null || t.resolvedStyle.unityFontDefinition.font != null)).First();
+        if (withFont != null)
+        {
+            overlay.style.unityFontDefinition = withFont.resolvedStyle.unityFontDefinition;
+            fontSource = withFont.name ?? "found";
+        }
+    }
+
+    void HandleInput()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard == null || typing || Time.frameCount == typingEndedFrame)
+        {
+            return;
+        }
+        CallState call = phone.Data.Call;
+        // Another UI (chat, pause menu, menus) owns the keyboard. A ringing or live call still
+        // takes Enter and Backspace, or it could ring out over a menu with no way to answer.
+        if (GlobalStateManager.UIState.IsMouseRequired)
+        {
+            if (isOpen && Visible is CallScreen callView)
+            {
+                if (keyboard.enterKey.wasPressedThisFrame)
+                {
+                    callView.Activate();
+                }
+                else if (keyboard.backspaceKey.wasPressedThisFrame)
+                {
+                    callView.OnBack();
+                }
+            }
+            return;
+        }
+
+        if (!isOpen)
+        {
+            if (keyboard.upArrowKey.wasPressedThisFrame)
+            {
+                Open();
+                phone.Audio.Tap();
+            }
+            else if (call.Phase == CallPhase.Incoming && keyboard.enterKey.wasPressedThisFrame)
+            {
+                Open();
+                phone.AnswerCall();
+            }
+            return;
+        }
+
+        PhoneScreen visible = Visible;
+        if (keyboard.upArrowKey.wasPressedThisFrame)
+        {
+            visible?.Navigate(Nav.Up);
+        }
+        if (keyboard.downArrowKey.wasPressedThisFrame)
+        {
+            visible?.Navigate(Nav.Down);
+        }
+        if (keyboard.leftArrowKey.wasPressedThisFrame)
+        {
+            visible?.Navigate(Nav.Left);
+        }
+        if (keyboard.rightArrowKey.wasPressedThisFrame)
+        {
+            visible?.Navigate(Nav.Right);
+        }
+        if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+        {
+            visible?.Activate();
+        }
+        if (keyboard.backspaceKey.wasPressedThisFrame)
+        {
+            phone.Audio.Back();
+            if (visible != null && visible.OnBack())
+            {
+                return;
+            }
+            if (visible is CallScreen)
+            {
+                return;
+            }
+            if (stack.Count > 1)
+            {
+                Pop();
+            }
+            else
+            {
+                Close();
+            }
+        }
+    }
+
+    // Keys the phone used this frame, so the game's own bindings on them can be ignored.
+    public static bool UsedKeyThisFrame()
+    {
+        Keyboard keyboard = Keyboard.current;
+        if (instance == null || keyboard == null)
+        {
+            return false;
+        }
+        if (instance.typing)
+        {
+            return true;
+        }
+        if (!instance.isOpen)
+        {
+            // Enter answers a ringing call even with the phone down.
+            return instance.phone.Data.Call.Phase == CallPhase.Incoming && keyboard.enterKey.wasPressedThisFrame;
+        }
+        return keyboard.enterKey.wasPressedThisFrame
+            || keyboard.backspaceKey.wasPressedThisFrame
+            || keyboard.upArrowKey.wasPressedThisFrame
+            || keyboard.downArrowKey.wasPressedThisFrame
+            || keyboard.leftArrowKey.wasPressedThisFrame
+            || keyboard.rightArrowKey.wasPressedThisFrame;
+    }
+
+    void UpdateBars()
+    {
+        bool connected = phone.Data.Connected;
+        for (int i = 0; i < statusBars.childCount; i++)
+        {
+            float alpha = connected ? 1f : i == 0 ? 1f : 0.3f;
+            statusBars[i].style.backgroundColor = new Color(1, 1, 1, alpha);
+        }
+    }
+
+    void Animate()
+    {
+        float dt = Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+        VisualElement root = overlay.parent;
+        float rootHeight = root != null ? root.resolvedStyle.height : 0;
+        if (float.IsNaN(rootHeight) || rootHeight <= 0)
+        {
+            rootHeight = 1080;
+        }
+        float scale = Mathf.Clamp(rootHeight * phone.Config.phoneScale / HEIGHT, 0.4f, 2f);
+        float margin = 24;
+
+        // Slides up with a slight overshoot, drops away faster.
+        openProgress = Mathf.MoveTowards(openProgress, isOpen ? 1f : 0f, dt / (isOpen ? 0.3f : 0.2f));
+        float shown = isOpen ? EaseOutBack(openProgress) : openProgress * openProgress;
+        float eased = 1f - shown;
+
+        bool toastVisible = !isOpen && toastUntil > Time.unscaledTime;
+        toastSlide = Mathf.MoveTowards(toastSlide, toastVisible ? 0f : 1f, dt * 5f);
+
+        bool anything = openProgress > 0f || toastSlide < 1f;
+        overlay.style.display = anything ? DisplayStyle.Flex : DisplayStyle.None;
+        if (!anything)
+        {
+            return;
+        }
+
+        body.style.display = openProgress > 0f ? DisplayStyle.Flex : DisplayStyle.None;
+        body.style.transformOrigin = new TransformOrigin(Length.Percent(phone.Config.leftSide ? 0 : 100), Length.Percent(100));
+        body.style.scale = new Scale(new Vector2(scale, scale));
+        body.style.bottom = margin;
+        if (phone.Config.leftSide)
+        {
+            body.style.left = margin;
+            body.style.right = StyleKeyword.Auto;
+        }
+        else
+        {
+            body.style.right = margin;
+            body.style.left = StyleKeyword.Auto;
+        }
+        body.style.translate = new Translate(0, (HEIGHT + 40) * scale * eased);
+
+        toast.style.display = toastSlide < 1f ? DisplayStyle.Flex : DisplayStyle.None;
+        toast.style.transformOrigin = body.style.transformOrigin;
+        toast.style.scale = new Scale(new Vector2(scale, scale));
+        if (phone.Config.leftSide)
+        {
+            toast.style.left = margin;
+            toast.style.right = StyleKeyword.Auto;
+        }
+        else
+        {
+            toast.style.right = margin;
+            toast.style.left = StyleKeyword.Auto;
+        }
+        float t = toastSlide * toastSlide;
+        toast.style.translate = new Translate(0, 140 * scale * t);
+        toast.style.opacity = 1f - t;
+    }
+
+    static float EaseOutBack(float x)
+    {
+        const float c1 = 1.2f;
+        const float c3 = c1 + 1f;
+        return 1f + c3 * Mathf.Pow(x - 1f, 3) + c1 * Mathf.Pow(x - 1f, 2);
+    }
+}

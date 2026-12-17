@@ -1,0 +1,192 @@
+using System;
+using System.Collections;
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace PuckPhone;
+
+// Ringtone and UI sounds. The default sounds are synthesized here, so the mod ships no audio.
+// A file dropped in the ringtones folder replaces the ringtone.
+public class PhoneAudio
+{
+    const int RATE = 44100;
+
+    readonly AudioSource ringSource;
+    readonly AudioSource uiSource;
+    readonly AudioClip tap;
+    readonly AudioClip back;
+    readonly AudioClip send;
+    readonly AudioClip receive;
+    readonly AudioClip hangup;
+    AudioClip ringtone;
+
+    public PhoneAudio(MonoBehaviour host, float volume)
+    {
+        ringSource = host.gameObject.AddComponent<AudioSource>();
+        ringSource.loop = true;
+        ringSource.spatialBlend = 0;
+        ringSource.volume = volume;
+        uiSource = host.gameObject.AddComponent<AudioSource>();
+        uiSource.spatialBlend = 0;
+        uiSource.volume = volume * 0.5f;
+
+        tap = Tone("tap", new[] { 1760f }, 0.035f, 0.02f, 60f);
+        back = Tone("back", new[] { 1320f }, 0.035f, 0.02f, 60f);
+        send = Sweep("send", 600f, 1600f, 0.16f);
+        receive = Tone("receive", new[] { 1046.5f, 1568f }, 0.11f, 0.0f, 14f);
+        hangup = Tone("hangup", new[] { 660f, 440f }, 0.14f, 0.02f, 10f);
+        ringtone = DefaultRingtone();
+
+        host.StartCoroutine(LoadCustomRingtone());
+    }
+
+    public void Tap() => uiSource.PlayOneShot(tap);
+    public void Back() => uiSource.PlayOneShot(back);
+    public void Send() => uiSource.PlayOneShot(send);
+    public void Receive() => uiSource.PlayOneShot(receive);
+    public void Hangup() => uiSource.PlayOneShot(hangup);
+
+    public void StartRinging()
+    {
+        if (ringSource.isPlaying && ringSource.loop)
+        {
+            return;
+        }
+        ringSource.loop = true;
+        ringSource.clip = ringtone;
+        ringSource.Play();
+    }
+
+    // Plays the ringtone once, for the Settings screen.
+    public void StartRingingPreview()
+    {
+        ringSource.loop = false;
+        ringSource.clip = ringtone;
+        ringSource.Play();
+    }
+
+    public void StopRinging()
+    {
+        ringSource.Stop();
+    }
+
+    IEnumerator LoadCustomRingtone()
+    {
+        string folder = Path.Combine(Path.GetDirectoryName(typeof(PhoneAudio).Assembly.Location) ?? "", "ringtones");
+        if (!Directory.Exists(folder))
+        {
+            yield break;
+        }
+        string file = Directory.GetFiles(folder)
+            .Where(f => TypeFor(f) != AudioType.UNKNOWN)
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault();
+        if (file == null)
+        {
+            yield break;
+        }
+        using UnityWebRequest request = UnityWebRequestMultimedia.GetAudioClip("file:///" + file.Replace('\\', '/'), TypeFor(file));
+        yield return request.SendWebRequest();
+        if (request.result != UnityWebRequest.Result.Success)
+        {
+            Plugin.LogError($"Could not load ringtone {file}: {request.error}");
+            yield break;
+        }
+        AudioClip clip = DownloadHandlerAudioClip.GetContent(request);
+        if (clip != null)
+        {
+            ringtone = clip;
+            Plugin.Log($"Using ringtone {Path.GetFileName(file)}");
+        }
+    }
+
+    static AudioType TypeFor(string file)
+    {
+        switch (Path.GetExtension(file).ToLowerInvariant())
+        {
+            case ".wav":
+                return AudioType.WAV;
+            case ".ogg":
+                return AudioType.OGGVORBIS;
+            case ".mp3":
+                return AudioType.MPEG;
+            default:
+                return AudioType.UNKNOWN;
+        }
+    }
+
+    // Original melody: a bright rising pattern played twice, then a rest.
+    static AudioClip DefaultRingtone()
+    {
+        float[] notes =
+        {
+            659.25f,
+            783.99f,
+            1046.5f,
+            987.77f,
+            783.99f,
+            1046.5f,
+        };
+        const float noteLength = 0.13f;
+        const float total = 2.4f;
+        float[] data = new float[(int)(RATE * total)];
+        for (int repeat = 0; repeat < 2; repeat++)
+        {
+            float offset = repeat * (notes.Length * noteLength + 0.08f);
+            for (int n = 0; n < notes.Length; n++)
+            {
+                AddNote(data, notes[n], offset + n * noteLength, noteLength * 1.6f, 9f, 0.32f);
+            }
+        }
+        return Clip("ringtone", data);
+    }
+
+    static AudioClip Tone(string name, float[] freqs, float noteLength, float gap, float decay)
+    {
+        float[] data = new float[(int)(RATE * (freqs.Length * (noteLength + gap) + 0.05f))];
+        for (int i = 0; i < freqs.Length; i++)
+        {
+            AddNote(data, freqs[i], i * (noteLength + gap), noteLength, decay, 0.35f);
+        }
+        return Clip(name, data);
+    }
+
+    static AudioClip Sweep(string name, float from, float to, float length)
+    {
+        float[] data = new float[(int)(RATE * length)];
+        double phase = 0;
+        for (int i = 0; i < data.Length; i++)
+        {
+            float t = (float)i / data.Length;
+            float freq = Mathf.Lerp(from, to, t * t);
+            phase += 2 * Math.PI * freq / RATE;
+            float envelope = Mathf.Sin(Mathf.PI * t);
+            data[i] = (float)Math.Sin(phase) * envelope * 0.22f;
+        }
+        return Clip(name, data);
+    }
+
+    // A soft mallet-like note: sine plus a quiet octave, fast attack, exponential decay.
+    static void AddNote(float[] data, float freq, float start, float length, float decay, float gain)
+    {
+        int first = (int)(start * RATE);
+        int count = (int)(length * RATE);
+        for (int i = 0; i < count && first + i < data.Length; i++)
+        {
+            float t = (float)i / RATE;
+            float attack = Mathf.Min(1f, t / 0.004f);
+            float envelope = attack * Mathf.Exp(-t * decay);
+            float wave = Mathf.Sin(2 * Mathf.PI * freq * t) + 0.25f * Mathf.Sin(4 * Mathf.PI * freq * t);
+            data[first + i] += wave * envelope * gain;
+        }
+    }
+
+    static AudioClip Clip(string name, float[] data)
+    {
+        AudioClip clip = AudioClip.Create("PuckPhone." + name, data.Length, 1, RATE, false);
+        clip.SetData(data, 0);
+        return clip;
+    }
+}

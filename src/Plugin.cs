@@ -1,0 +1,83 @@
+using System;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PuckPhone;
+
+public class Plugin : IPuckPlugin
+{
+    public static string MOD_NAME = "PuckPhone";
+    public static string MOD_VERSION = "0.1.0";
+    public static string MOD_GUID = "pw.stellaric.toaster.puckphone";
+
+    static readonly Harmony harmony = new Harmony(MOD_GUID);
+    static GameObject host;
+
+    public bool OnEnable()
+    {
+        Log("Enabling...");
+        try
+        {
+            if (IsDedicatedServer())
+            {
+                Log("Environment: dedicated server. PuckPhone is client-only, doing nothing.");
+                return true;
+            }
+
+            harmony.PatchAll();
+            host = new GameObject("PuckPhone");
+            UnityEngine.Object.DontDestroyOnLoad(host);
+            host.AddComponent<PhoneRuntime>();
+            Log("Enabled!");
+            return true;
+        }
+        catch (Exception e)
+        {
+            LogError($"Failed to enable: {e}");
+            harmony.UnpatchSelf();
+            if (host != null)
+            {
+                UnityEngine.Object.Destroy(host);
+                host = null;
+            }
+            return false;
+        }
+    }
+
+    public bool OnDisable()
+    {
+        try
+        {
+            harmony.UnpatchSelf();
+            if (host != null)
+            {
+                UnityEngine.Object.Destroy(host);
+                host = null;
+            }
+            Log("Disabled!");
+            return true;
+        }
+        catch (Exception e)
+        {
+            LogError($"Failed to disable: {e}");
+            return false;
+        }
+    }
+
+    public static bool IsDedicatedServer()
+    {
+        return SystemInfo.graphicsDeviceType == GraphicsDeviceType.Null;
+    }
+
+    // Main thread only. Background threads queue their logs through RelayClient instead.
+    public static void Log(string message)
+    {
+        Debug.Log($"[{MOD_NAME}] {message}");
+    }
+
+    public static void LogError(string message)
+    {
+        Debug.LogError($"[{MOD_NAME}] {message}");
+    }
+}

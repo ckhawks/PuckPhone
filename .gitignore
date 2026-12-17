@@ -1,0 +1,9 @@
+bin/
+obj/
+tests/bin/
+tests/obj/
+# Game assemblies: copy from Puck_Data/Managed after each game update.
+libs/
+*.user
+tools/mock-relay/node_modules/
+tools/mock-relay/data.json
