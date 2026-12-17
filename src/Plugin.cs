@@ -55,6 +55,7 @@ public class Plugin : IPuckPlugin
                 UnityEngine.Object.Destroy(host);
                 host = null;
             }
+            PhoneAuth.Shutdown();
             Log("Disabled!");
             return true;
         }

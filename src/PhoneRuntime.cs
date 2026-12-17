@@ -25,6 +25,9 @@ public class PhoneRuntime : MonoBehaviour
     string lastServerKey = "";
     float nextPresenceCheck;
     float callEndedHideAt = -1;
+    float authInitAt;
+    bool authInitDone;
+    bool authFailed;
     float outgoingTimeoutAt = -1;
     const float OUTGOING_TIMEOUT = 35f;
 
@@ -38,6 +41,7 @@ public class PhoneRuntime : MonoBehaviour
         View = new PhoneView(this);
         relay = new RelayClient(Config.relayUrl);
         relay.Start();
+        authInitAt = Time.unscaledTime + 1f;
         Plugin.Log($"Relay: {Config.relayUrl}");
         LogKeyConflicts();
     }
@@ -98,7 +102,16 @@ public class PhoneRuntime : MonoBehaviour
     void Update()
     {
         relay.Pump(Handle, OnBinary, Plugin.Log);
-        if (relay.IsConnected && !helloSent)
+        if (!authInitDone && Time.unscaledTime >= authInitAt)
+        {
+            authInitDone = true;
+            PhoneAuth.Initialize();
+        }
+        if (authInitDone)
+        {
+            PhoneAuth.Poll();
+        }
+        if (relay.IsConnected && !helloSent && !authFailed)
         {
             TrySendHello();
         }
@@ -271,14 +284,19 @@ public class PhoneRuntime : MonoBehaviour
             steamId = SteamUser.GetSteamID().ToString();
             name = SteamFriends.GetPersonaName();
         }
+        // Wait for the Steam ticket (up to 20 s after startup) unless there will never be one.
+        // A dev relay accepts hello without it; the puckstats relay does not.
+        if (PhoneAuth.Ticket == null && !PhoneAuth.WillNeverHaveTicket && Time.unscaledTime < authInitAt + 20f && string.IsNullOrEmpty(Config.devSteamId))
+        {
+            return;
+        }
         Data.MySteamId = steamId;
         Data.MyName = string.IsNullOrEmpty(name) ? "Player" : name;
         lastServerKey = GameWatcher.ServerKey;
-        // TODO(puckstats relay): send a Steam web API ticket here. Requesting one re-triggers the
-        // game's own backend auth, so it must be shared with TRL's single cached ticket.
         relay.Send(new JObject
         {
             ["type"] = "hello",
+            ["ticket"] = PhoneAuth.Ticket ?? "",
             ["steamId"] = steamId,
             ["name"] = Data.MyName,
             ["version"] = Plugin.MOD_VERSION,
@@ -509,6 +527,15 @@ public class PhoneRuntime : MonoBehaviour
                 break;
             case "error":
                 Data.LastError = Json.Str(message, "message");
+                if (Json.Str(message, "code") == "auth_failed")
+                {
+                    // Retrying with the same ticket cannot work; stop until the game restarts.
+                    authFailed = true;
+                    Data.LastError = PhoneAuth.WillNeverHaveTicket
+                        ? "Restart Puck to sign in to PuckPhone."
+                        : "Could not sign in to PuckPhone.";
+                    Plugin.LogError($"Relay refused sign-in: {Json.Str(message, "message")}");
+                }
                 if (Json.Str(message, "code") == "call_failed" && Data.Call.Phase == CallPhase.Outgoing)
                 {
                     FinishCall(Data.LastError);
@@ -538,6 +565,25 @@ public class PhoneRuntime : MonoBehaviour
             foreach (JToken token in people)
             {
                 Data.RememberStranger(Json.ParseContact(token));
+            }
+        }
+        if (message["calls"] is JArray calls)
+        {
+            Data.Recents.Clear();
+            foreach (JToken token in calls)
+            {
+                string peer = Json.Str(token, "peer");
+                if (peer == "")
+                {
+                    continue;
+                }
+                Data.Recents.Add(new RecentCall
+                {
+                    PeerSteamId = peer,
+                    Outgoing = token["outgoing"]?.Type == JTokenType.Boolean && (bool)token["outgoing"],
+                    Missed = token["missed"]?.Type == JTokenType.Boolean && (bool)token["missed"],
+                    Seconds = token["seconds"]?.Type == JTokenType.Integer ? (int)token["seconds"] : 0,
+                });
             }
         }
         if (message["messages"] is JArray messages)
