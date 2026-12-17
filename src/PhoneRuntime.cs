@@ -823,6 +823,19 @@ public class PhoneRuntime : MonoBehaviour
                     Call = st?["call"]?.Type == JTokenType.Boolean && (bool)st["call"],
                 });
                 break;
+            case "chat_removed":
+                // Lines staff deleted.
+                if (message["ids"] is JArray removedIds)
+                {
+                    System.Collections.Generic.HashSet<string> gone = new System.Collections.Generic.HashSet<string>();
+                    foreach (JToken id in removedIds)
+                    {
+                        gone.Add(id.ToString());
+                    }
+                    Data.Chat.RemoveAll(line => line.Id != null && gone.Contains(line.Id));
+                    Data.Touch();
+                }
+                break;
             case "chat_history":
                 Data.Chat.Clear();
                 foreach (JToken line in message["messages"] as JArray ?? new JArray())
@@ -1019,6 +1032,13 @@ public class PhoneRuntime : MonoBehaviour
                         ? "Restart Puck to sign in to PuckPhone."
                         : "Could not sign in to PuckPhone.";
                     Plugin.LogError($"Relay refused sign-in: {Json.Str(message, "message")}");
+                }
+                if (Json.Str(message, "code") == "banned")
+                {
+                    // Staff suspended this phone: stop saying hello until the game restarts.
+                    authFailed = true;
+                    View.Notify("Phone suspended", Data.LastError);
+                    Plugin.Log($"Relay: {Data.LastError}");
                 }
                 if (Json.Str(message, "code") == "call_add_failed")
                 {
