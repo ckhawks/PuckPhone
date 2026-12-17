@@ -1,6 +1,6 @@
 # PuckPhone
 
-A GTA-style phone for Puck. Pull it up mid-game with the Up arrow, text and FaceTime players on other servers. Client-only mod; everything cross-server goes through a relay (puckstats `/phone` later, a local mock for now).
+A GTA-style phone for Puck. Pull it up mid-game with the Up arrow, text and FaceTime players on other servers. Client-only mod; everything cross-server goes through the puckstats relay (`wss://puckstats.io/phone`, source in the puckstats repo under `socket/src/phone/`).
 
 ## Controls
 
@@ -20,13 +20,15 @@ Skating and the stick keep working while the phone is up. Typing a message takes
 
 ## Running locally
 
+The default `relayUrl` is the live relay. For offline work, point it at a local relay: the puckstats relay in memory mode (`PHONE_STORE=memory PHONE_TRUST_STEAMID=true`, see `docs/phone.md` there), or the frozen mock below.
+
 1. Start the mock relay:
    ```
    cd tools/mock-relay
    npm install
    npm start
    ```
-2. `dotnet build -c Release` copies the DLL to `Puck/Plugins/PuckPhone`.
+2. `dotnet build -c Release` copies the DLL to `Puck/Plugins/PuckPhone/B1572` (`-p:SkipInstall=true` skips the copy).
 3. Launch Puck. The config is written to `Puck/config/PuckPhone/config.json` on first run (`relayUrl`, `phoneScale`, `leftSide`, `ringVolume`).
 
 The mock relay adds **Test Buddy** (`PUCK-00042`) to every new player. It texts back, answers calls after a few rings, and calls you if you text it "call me".
@@ -46,9 +48,6 @@ Put a `.wav`, `.ogg` or `.mp3` in `Puck/Plugins/PuckPhone/ringtones/`. Without o
 - `src/QuickReplies.cs` contextual canned replies (unit tested in `tests/`)
 - `tools/mock-relay/` the local relay
 
-## Not done yet
+## Workshop
 
-- Video: the call screen shows the caller's avatar, no camera feed.
-- Real relay in puckstats `socket` (Steam ticket auth, Postgres storage, community area tags).
-- Other players seeing your phone, ringtone in the rink, dropping your phone.
-- Camera, Maps, directory, blocking and reporting.
+`workshop/description.txt` is the Steam Workshop description (BBCode).

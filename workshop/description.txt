@@ -1,0 +1,34 @@
+[h1]PuckPhone[/h1]
+A phone for Puck, like the one in GTA. Pull it up mid-game and text or FaceTime players on any other server. You can keep skating while you use it.
+
+[h2]Controls[/h2]
+[list]
+[*][b]Up arrow[/b] opens the phone
+[*][b]Arrow keys[/b] move
+[*][b]Enter[/b] selects, and answers a ringing call
+[*][b]Backspace[/b] goes back and closes the phone from the home screen
+[*][b]Esc[/b] cancels typing
+[/list]
+
+[h2]What's on it[/h2]
+[list]
+[*][b]Phone number[/b]: pick an area tag (a puckstats community acronym or a region) and get a number like TRL-48217. It is not a real phone number.
+[*][b]Messages[/b]: texts with replies that fit the moment, plus TRL emotes.
+[*][b]FaceTime[/b]: video calls with selfie, rear, helmet and stick cams. Calls carry voice and a quiet bit of the sound from the caller's rink. Group calls hold up to 4.
+[*][b]Contacts[/b]: friend requests, online/away/busy status, and the server each contact is on, with a button to join them.
+[*][b]Global chat[/b], [b]Memes[/b], [b]Bank[/b] (your T$ balance), [b]Piano[/b] and [b]Lane Dash[/b] with a friends leaderboard.
+[*]Players who also have the mod see your phone in your hand, hear it ring, and see you typing.
+[/list]
+
+[h2]Privacy and safety[/h2]
+[list]
+[*]Texts, calls and chat go through the puckstats relay at puckstats.io. You sign in with your Steam account and no password is involved.
+[*]During a call, the people you call hear your microphone and a quiet copy of your game's sound. That includes voice chat from players near you. You can turn the game sound off with [b]rinkAudio: false[/b] in config/PuckPhone/config.json. Muting your mic also stops it.
+[*]You can block, report and remove contacts. Do Not Disturb silences calls and texts.
+[*]Global chat is filtered and kept for 30 days.
+[/list]
+
+[h2]Settings[/h2]
+config/PuckPhone/config.json in your Puck folder: phone size and side, ring volume, call volume, video quality, and the camera distance for selfies.
+
+Put a .wav, .ogg or .mp3 file in Plugins/PuckPhone/ringtones/ to use your own ringtone.
