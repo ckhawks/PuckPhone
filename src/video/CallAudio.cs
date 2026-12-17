@@ -29,6 +29,15 @@ public class CallAudio : IDisposable
     readonly uint sampleRate;
     readonly byte[] decompressBuffer;
     bool startedRecording;
+    float nextRecordingCheck;
+    PlayerVoiceRecorder recorder;
+    Player recorderOwner;
+    // Voice filter state (audio thread): high-pass ~120 Hz, low-pass ~6.5 kHz.
+    float hpPrevIn;
+    float hpPrevOut;
+    float lpPrev;
+    readonly float hpAlpha;
+    readonly float lpAlpha;
     float incomingPeak;
     float outgoingPeak;
     volatile float callbackLevel;
@@ -38,12 +47,22 @@ public class CallAudio : IDisposable
         Active = this;
         sampleRate = SteamManager.IsInitialized ? Math.Max(SteamUser.GetVoiceOptimalSampleRate(), 11025u) : 24000u;
         decompressBuffer = new byte[sampleRate * 2];
+        float dt = 1f / sampleRate;
+        float hpRc = 1f / (2f * Mathf.PI * 120f);
+        float lpRc = 1f / (2f * Mathf.PI * 6500f);
+        hpAlpha = hpRc / (hpRc + dt);
+        lpAlpha = dt / (lpRc + dt);
 
         audioObject = new GameObject("PuckPhoneCallAudio");
         UnityEngine.Object.DontDestroyOnLoad(audioObject);
         source = audioObject.AddComponent<AudioSource>();
         source.spatialBlend = 0;
         source.volume = volume;
+        // A call is a voice in your ear, not a sound in the rink: no reverb zones, no effects.
+        source.bypassReverbZones = true;
+        source.bypassEffects = true;
+        source.bypassListenerEffects = true;
+        source.priority = 0;
         source.loop = true;
         source.clip = AudioClip.Create("PuckPhoneCallVoice", (int)sampleRate, 1, (int)sampleRate, true, OnAudioRead);
         source.Play();
@@ -55,7 +74,7 @@ public class CallAudio : IDisposable
         {
             Active = null;
         }
-        if (startedRecording && !GameIsRecording())
+        if (startedRecording && !GameIsRecording() && SteamManager.IsInitialized)
         {
             SteamUser.StopVoiceRecording();
         }
@@ -93,11 +112,19 @@ public class CallAudio : IDisposable
         }
         if (!GameIsRecording())
         {
-            EVoiceResult result = SteamUser.GetAvailableVoice(out uint _);
-            if (result == EVoiceResult.k_EVoiceResultNotRecording)
+            // Steam reports "not recording" for a moment after a start. Asking it to start
+            // again every frame restarts the mic constantly and lags the game, so check
+            // at most once a second.
+            if (!startedRecording || Time.unscaledTime >= nextRecordingCheck)
             {
-                SteamUser.StartVoiceRecording();
-                startedRecording = true;
+                nextRecordingCheck = Time.unscaledTime + 1f;
+                EVoiceResult state = SteamUser.GetAvailableVoice(out uint _);
+                if (!startedRecording || state == EVoiceResult.k_EVoiceResultNotRecording)
+                {
+                    SteamUser.StartVoiceRecording();
+                    startedRecording = true;
+                    nextRecordingCheck = Time.unscaledTime + 2f;
+                }
             }
             // Read through the game's wrapper so the patch forwards it like any other read.
             SteamVoice.ReadVoice(out byte[] _);
@@ -145,20 +172,33 @@ public class CallAudio : IDisposable
         float peak = 0;
         for (int i = 0; i < data.Length; i++)
         {
-            data[i] = playback.TryDequeue(out float value) ? value : 0f;
+            float x = playback.TryDequeue(out float value) ? value : 0f;
+            // Light voice band: drop rumble and harsh highs, like party chat.
+            float hp = hpAlpha * (hpPrevOut + x - hpPrevIn);
+            hpPrevIn = x;
+            hpPrevOut = hp;
+            lpPrev += lpAlpha * (hp - lpPrev);
+            data[i] = Mathf.Clamp(lpPrev * 1.15f, -1f, 1f);
             peak = Mathf.Max(peak, Mathf.Abs(data[i]));
         }
         callbackLevel = peak;
     }
 
-    static bool GameIsRecording()
+    // Whether the game's own push-to-talk is reading the mic. Component looked up once per player.
+    bool GameIsRecording()
     {
         Player local = PlayerRegistry.LocalPlayer;
         if (local == null)
         {
+            recorder = null;
+            recorderOwner = null;
             return false;
         }
-        PlayerVoiceRecorder recorder = local.GetComponent<PlayerVoiceRecorder>();
+        if (recorderOwner != local)
+        {
+            recorderOwner = local;
+            recorder = local.GetComponent<PlayerVoiceRecorder>();
+        }
         return recorder != null && recorder.IsRecording;
     }
 
