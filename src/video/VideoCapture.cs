@@ -1,0 +1,280 @@
+using System;
+using System.Collections.Concurrent;
+using System.Threading.Tasks;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Experimental.Rendering;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
+
+namespace PuckPhone;
+
+public enum PhoneCameraMode
+{
+    Selfie,
+    Rear,
+}
+
+// The phone's camera while a call is live. Renders a small portrait frame a few times a second
+// with a one-off render request, reads it back from the GPU without stalling, and JPEG-encodes it
+// on a worker thread. Encoded frames are picked up on the main thread with TryTakeFrame.
+public class VideoCapture : IDisposable
+{
+    public const int WIDTH = 240;
+    public const int HEIGHT = 320;
+
+    // Header on every video frame sent to the relay: kind byte, then the camera mode.
+    public const byte FRAME_KIND_VIDEO = 1;
+
+    public PhoneCameraMode Mode = PhoneCameraMode.Selfie;
+    public RenderTexture Preview => texture;
+
+    readonly PhoneConfig config;
+    readonly GameObject cameraObject;
+    readonly Camera camera;
+    readonly RenderTexture texture;
+    readonly ConcurrentQueue<byte[]> encoded = new ConcurrentQueue<byte[]>();
+    float nextFrameAt;
+    // Set on the main thread, cleared by the encode worker.
+    volatile bool busy;
+    bool loggedPlacement;
+    bool renderFailed;
+
+    // Stats for the log, so frame cost can be checked in game.
+    int framesEncoded;
+    double encodeMsTotal;
+    float statsLoggedAt;
+
+    public VideoCapture(PhoneConfig config)
+    {
+        this.config = config;
+        cameraObject = new GameObject("PuckPhoneCamera");
+        UnityEngine.Object.DontDestroyOnLoad(cameraObject);
+        camera = cameraObject.AddComponent<Camera>();
+        camera.enabled = false;
+        texture = new RenderTexture(WIDTH, HEIGHT, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+        texture.name = "PuckPhoneCamera";
+        texture.Create();
+        statsLoggedAt = Time.unscaledTime;
+    }
+
+    public void Dispose()
+    {
+        if (cameraObject != null)
+        {
+            UnityEngine.Object.Destroy(cameraObject);
+        }
+        if (texture != null)
+        {
+            texture.Release();
+            UnityEngine.Object.Destroy(texture);
+        }
+    }
+
+    public bool TryTakeFrame(out byte[] frame)
+    {
+        return encoded.TryDequeue(out frame);
+    }
+
+    // Main thread, late in the frame so the player and game camera have moved.
+    public void LateTick()
+    {
+        if (busy || renderFailed || Time.unscaledTime < nextFrameAt)
+        {
+            return;
+        }
+        nextFrameAt = Time.unscaledTime + 1f / Mathf.Clamp(config.videoFps, 1f, 20f);
+        if (!Render())
+        {
+            return;
+        }
+        busy = true;
+        AsyncGPUReadback.Request(texture, 0, TextureFormat.RGBA32, OnReadback);
+    }
+
+    bool Render()
+    {
+        Camera gameCamera = GameCamera();
+        if (gameCamera == null)
+        {
+            return false;
+        }
+
+        // Match the game's camera (culling, clear, post-processing), then place our own.
+        camera.CopyFrom(gameCamera);
+        camera.enabled = false;
+        camera.targetTexture = texture;
+        camera.depth = gameCamera.depth - 1;
+        CopyUrpSettings(gameCamera);
+
+        PlayerBody body = LocalBody();
+        bool selfie = Mode == PhoneCameraMode.Selfie && body != null;
+        MeshRendererHider hider = selfie ? body.MeshRendererHider : null;
+        bool[] wasEnabled = null;
+        if (selfie)
+        {
+            PlaceSelfie(body, gameCamera.transform);
+            // First person hides your own body from the game camera; the selfie needs it.
+            if (hider != null && hider.meshRenderers != null)
+            {
+                wasEnabled = new bool[hider.meshRenderers.Count];
+                for (int i = 0; i < hider.meshRenderers.Count; i++)
+                {
+                    MeshRenderer renderer = hider.meshRenderers[i];
+                    wasEnabled[i] = renderer != null && renderer.enabled;
+                    if (renderer != null)
+                    {
+                        renderer.enabled = true;
+                    }
+                }
+            }
+        }
+        else
+        {
+            // Rear camera: exactly what the player is looking at.
+            cameraObject.transform.SetPositionAndRotation(gameCamera.transform.position, gameCamera.transform.rotation);
+            camera.fieldOfView = gameCamera.fieldOfView;
+        }
+
+        try
+        {
+            RenderPipeline.StandardRequest request = new RenderPipeline.StandardRequest { destination = texture };
+            if (!RenderPipeline.SupportsRenderRequest(camera, request))
+            {
+                renderFailed = true;
+                Plugin.LogError("This render pipeline does not support render requests; video is off.");
+                return false;
+            }
+            RenderPipeline.SubmitRenderRequest(camera, request);
+        }
+        catch (Exception e)
+        {
+            renderFailed = true;
+            Plugin.LogError($"Phone camera render failed, video is off: {e.Message}");
+            return false;
+        }
+        finally
+        {
+            if (wasEnabled != null)
+            {
+                for (int i = 0; i < wasEnabled.Length; i++)
+                {
+                    if (hider.meshRenderers[i] != null)
+                    {
+                        hider.meshRenderers[i].enabled = wasEnabled[i];
+                    }
+                }
+            }
+        }
+        return true;
+    }
+
+    // Held out in front of the face, a little to the side, looking back at the head.
+    void PlaceSelfie(PlayerBody body, Transform gameCamera)
+    {
+        Transform head = body.PlayerMesh != null && body.PlayerMesh.PlayerHead != null ? body.PlayerMesh.PlayerHead.transform : body.transform;
+        Vector3 forward = Vector3.ProjectOnPlane(gameCamera.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.0001f)
+        {
+            forward = body.transform.forward;
+        }
+        forward.Normalize();
+        Vector3 right = Vector3.Cross(Vector3.up, forward);
+        Vector3 target = head.position + Vector3.up * config.selfieHeight;
+        Vector3 position = target + forward * config.selfieDistance + right * config.selfieDistance * 0.15f + Vector3.up * config.selfieDistance * 0.1f;
+        cameraObject.transform.position = position;
+        cameraObject.transform.LookAt(target);
+        camera.fieldOfView = 60f;
+        if (!loggedPlacement)
+        {
+            loggedPlacement = true;
+            Plugin.Log($"Selfie camera: head at {head.position}, camera at {position}, distance {config.selfieDistance} (tune selfieDistance/selfieHeight in config.json)");
+        }
+    }
+
+    void CopyUrpSettings(Camera gameCamera)
+    {
+        UniversalAdditionalCameraData source = gameCamera.GetComponent<UniversalAdditionalCameraData>();
+        UniversalAdditionalCameraData target = camera.GetUniversalAdditionalCameraData();
+        if (source == null || target == null)
+        {
+            return;
+        }
+        target.renderType = CameraRenderType.Base;
+        target.renderPostProcessing = source.renderPostProcessing;
+        target.antialiasing = AntialiasingMode.None;
+        target.renderShadows = source.renderShadows;
+        target.volumeLayerMask = source.volumeLayerMask;
+        target.volumeTrigger = cameraObject.transform;
+    }
+
+    void OnReadback(AsyncGPUReadbackRequest request)
+    {
+        if (request.hasError)
+        {
+            busy = false;
+            return;
+        }
+        // Copy out now: the readback buffer is only valid during this callback.
+        NativeArray<byte> data = request.GetData<byte>();
+        byte[] pixels = data.ToArray();
+        int quality = Mathf.Clamp(config.videoQuality, 10, 95);
+        byte mode = (byte)Mode;
+        Task.Run(() =>
+        {
+            System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                // EncodeArrayToJPG is safe off the main thread.
+                byte[] jpg = ImageConversion.EncodeArrayToJPG(pixels, GraphicsFormat.R8G8B8A8_SRGB, WIDTH, HEIGHT, 0, quality);
+                byte[] frame = new byte[jpg.Length + 2];
+                frame[0] = FRAME_KIND_VIDEO;
+                frame[1] = mode;
+                Buffer.BlockCopy(jpg, 0, frame, 2, jpg.Length);
+                // Keep only the newest frame waiting; old video is useless.
+                while (encoded.Count > 1 && encoded.TryDequeue(out _))
+                {
+                }
+                encoded.Enqueue(frame);
+                framesEncoded++;
+                encodeMsTotal += watch.Elapsed.TotalMilliseconds;
+            }
+            catch
+            {
+                // A failed frame is just skipped.
+            }
+            finally
+            {
+                busy = false;
+            }
+        });
+    }
+
+    public void LogStats(int bytesLastFrame)
+    {
+        if (Time.unscaledTime - statsLoggedAt < 10f || framesEncoded == 0)
+        {
+            return;
+        }
+        Plugin.Log($"Video: {framesEncoded / (Time.unscaledTime - statsLoggedAt):0.0} fps sent, encode {encodeMsTotal / framesEncoded:0.0} ms avg, last frame {bytesLastFrame / 1024f:0.0} KB");
+        framesEncoded = 0;
+        encodeMsTotal = 0;
+        statsLoggedAt = Time.unscaledTime;
+    }
+
+    static Camera GameCamera()
+    {
+        BaseCamera active = CameraManager.GetActiveCamera();
+        if (active != null && active.UnityCamera != null)
+        {
+            return active.UnityCamera;
+        }
+        return Camera.main;
+    }
+
+    static PlayerBody LocalBody()
+    {
+        Player local = PlayerRegistry.LocalPlayer;
+        return local != null && local.PlayerBody != null && local.IsCharacterSpawned ? local.PlayerBody : null;
+    }
+}

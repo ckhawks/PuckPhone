@@ -9,11 +9,13 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 function client(steamId, name) {
   const ws = new WebSocket(url);
   const inbox = [];
-  ws.on("message", raw => inbox.push(JSON.parse(raw.toString())));
+  const frames = [];
+  ws.on("message", (raw, isBinary) => (isBinary ? frames.push(raw) : inbox.push(JSON.parse(raw.toString()))));
   const ready = new Promise(r => ws.on("open", r));
   return {
     ws,
     inbox,
+    frames,
     ready,
     send: m => ws.send(JSON.stringify(m)),
     async next(type, ms = 8000) {
@@ -83,6 +85,10 @@ b.send({ type: "answer", callId: inc.callId });
 await a.next("call_active");
 await b.next("call_active");
 check(true, "call connected");
+a.ws.send(Buffer.from([1, 0, 0xff, 0xd8, 0xff]), { binary: true });
+const videoAt = Date.now();
+while (!b.frames.length && Date.now() - videoAt < 3000) await wait(25);
+check(b.frames.length === 1 && b.frames[0][0] === 1, "video frame forwarded to the other side");
 a.send({ type: "hangup", callId: ring.callId });
 check((await b.next("call_ended")).reason === "Call ended", "hangup reaches callee");
 await a.next("call_ended");
@@ -104,6 +110,10 @@ a.send({ type: "call", to: "bot-test-buddy" });
 await a.next("call_ringing");
 await a.next("call_active", 6000);
 check(true, "Test Buddy answers calls");
+a.ws.send(Buffer.from([1, 0, 0xab]), { binary: true });
+const echoAt = Date.now();
+while (!a.frames.length && Date.now() - echoAt < 3000) await wait(25);
+check(a.frames.length === 1 && a.frames[0][2] === 0xab, "Test Buddy echoes your video back");
 
 a.send({ type: "typing", to: "76561190000000002", on: true });
 check((await b.next("typing")).on === true, "typing indicator forwarded");

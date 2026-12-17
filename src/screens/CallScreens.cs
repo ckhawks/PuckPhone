@@ -75,6 +75,12 @@ public class CallScreen : PhoneScreen
 {
     Label timer;
     CallPhase builtPhase = CallPhase.None;
+    VisualElement placeholder;
+    VisualElement remote;
+    VisualElement selfView;
+    VisualElement poor;
+    VisualElement signalBars;
+    int shownFrame = -1;
 
     public CallScreen(PhoneRuntime phone) : base(phone)
     {
@@ -87,21 +93,73 @@ public class CallScreen : PhoneScreen
         Contact contact = Data.ContactOrStranger(call.PeerSteamId);
         (Color top, Color bottom) = Ui.AvatarColors(contact.SteamId);
 
-        // Video area. Until video lands this is the caller's colors with their initial.
+        // Full-bleed feed: the caller's colors and initial until their first video frame arrives.
         VisualElement feed = Ui.Abs(Ui.Box(), top: -40, right: 0, bottom: -26, left: 0);
         feed.style.backgroundImage = Textures.Vertical(Color.Lerp(top, Color.black, 0.45f), Color.Lerp(bottom, Color.black, 0.8f));
-        feed.style.alignItems = Align.Center;
-        feed.style.justifyContent = Justify.Center;
-        VisualElement big = Ui.Avatar(contact.SteamId, contact.Name, 120);
-        big.style.opacity = call.Phase == CallPhase.Active ? 1f : 0.9f;
-        feed.Add(big);
+        Root.Add(feed);
+
+        placeholder = Ui.Abs(Ui.Box(), top: 0, right: 0, bottom: 0, left: 0);
+        placeholder.style.alignItems = Align.Center;
+        placeholder.style.justifyContent = Justify.Center;
+        placeholder.Add(Ui.Avatar(contact.SteamId, contact.Name, 120));
         if (call.Phase == CallPhase.Active)
         {
-            Label camera = Ui.Label("Video coming soon", 11, new Color(1, 1, 1, 0.6f));
-            camera.style.marginTop = 10;
-            feed.Add(camera);
+            Label connecting = Ui.Label("Connecting video...", 11, new Color(1, 1, 1, 0.6f));
+            connecting.style.marginTop = 10;
+            placeholder.Add(connecting);
         }
-        Root.Add(feed);
+        feed.Add(placeholder);
+
+        remote = Ui.Abs(Ui.Box(), top: 0, right: 0, bottom: 0, left: 0);
+        remote.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+        remote.style.display = DisplayStyle.None;
+        feed.Add(remote);
+        shownFrame = -1;
+
+        // Dark fade behind the name and timer so they read over bright video.
+        VisualElement shade = Ui.Abs(Ui.Box(), top: 0, right: 0, left: 0);
+        shade.style.height = 170;
+        shade.style.backgroundImage = Textures.Vertical(new Color(0, 0, 0, 0.55f), new Color(0, 0, 0, 0));
+        feed.Add(shade);
+        VisualElement bottomShade = Ui.Abs(Ui.Box(), right: 0, bottom: 0, left: 0);
+        bottomShade.style.height = 170;
+        bottomShade.style.backgroundImage = Textures.Vertical(new Color(0, 0, 0, 0), new Color(0, 0, 0, 0.5f));
+        feed.Add(bottomShade);
+
+        selfView = null;
+        poor = null;
+        signalBars = null;
+        if (call.Phase == CallPhase.Active && Phone.Video != null)
+        {
+            selfView = Ui.Abs(Ui.Box(), top: 64, right: 12);
+            Ui.Size(selfView, 66, 88);
+            Ui.Radius(selfView, 12);
+            Ui.Border(selfView, 1.5f, new Color(1, 1, 1, 0.8f));
+            selfView.style.overflow = Overflow.Hidden;
+            selfView.style.backgroundColor = Color.black;
+            selfView.style.backgroundImage = new StyleBackground(Background.FromRenderTexture(Phone.Video.Preview));
+            selfView.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            Root.Add(selfView);
+
+            poor = Ui.Abs(Ui.Row(5), top: 6, left: 12);
+            Ui.Padding(poor, 3, 8);
+            Ui.Radius(poor, 9);
+            poor.style.backgroundColor = new Color(0, 0, 0, 0.45f);
+            signalBars = Ui.Row(1.5f);
+            signalBars.style.alignItems = Align.FlexEnd;
+            for (int i = 0; i < 3; i++)
+            {
+                VisualElement bar = Ui.Box();
+                Ui.Size(bar, 3, 3 + i * 2.5f);
+                Ui.Radius(bar, 1);
+                bar.style.backgroundColor = Color.white;
+                signalBars.Add(bar);
+            }
+            poor.Add(signalBars);
+            poor.Add(Ui.Label("Poor connection", 9, Color.white));
+            poor.style.display = DisplayStyle.None;
+            Root.Add(poor);
+        }
 
         VisualElement info = Ui.Box();
         info.style.alignItems = Align.Center;
@@ -153,7 +211,8 @@ public class CallScreen : PhoneScreen
         else
         {
             Columns = 3;
-            Button(controls, Glyph.Swap, new Color(1, 1, 1, 0.18f), "Flip", null);
+            string flipLabel = Phone.Video != null && Phone.Video.Mode == PhoneCameraMode.Rear ? "Selfie" : "Rear";
+            Button(controls, Glyph.Swap, new Color(1, 1, 1, 0.18f), flipLabel, Phone.Video != null ? Phone.FlipCamera : null);
             Button(controls, Glyph.Mic, new Color(1, 1, 1, 0.18f), "Mute", null);
             Button(controls, Glyph.HangUp, Ui.Red, "End", () => Phone.EndCall());
             if (builtPhase != call.Phase)
@@ -211,6 +270,35 @@ public class CallScreen : PhoneScreen
         if (timer != null && Data.Call.Phase == CallPhase.Active)
         {
             timer.text = StatusText(Data.Call);
+        }
+
+        VideoReceiver video = Phone.RemoteVideo;
+        if (remote != null && video != null && video.HasFrame && video.FrameNumber != shownFrame)
+        {
+            if (shownFrame < 0)
+            {
+                remote.style.backgroundImage = new StyleBackground(video.Texture);
+                remote.style.display = DisplayStyle.Flex;
+                placeholder.style.display = DisplayStyle.None;
+            }
+            shownFrame = video.FrameNumber;
+            // Same texture, new pixels: the panel has to be told to redraw it.
+            remote.MarkDirtyRepaint();
+        }
+        selfView?.MarkDirtyRepaint();
+
+        if (poor != null && video != null)
+        {
+            bool bad = video.PoorConnection;
+            poor.style.display = bad ? DisplayStyle.Flex : DisplayStyle.None;
+            if (bad)
+            {
+                int lit = video.Fps >= 5 ? 2 : video.Fps >= 2 ? 1 : 0;
+                for (int i = 0; i < signalBars.childCount; i++)
+                {
+                    signalBars[i].style.opacity = i <= lit - 1 || i == 0 ? 1f : 0.3f;
+                }
+            }
         }
     }
 

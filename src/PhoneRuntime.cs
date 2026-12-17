@@ -17,6 +17,9 @@ public class PhoneRuntime : MonoBehaviour
     public PhoneView View { get; private set; }
 
     RelayClient relay;
+    public VideoCapture Video { get; private set; }
+    public VideoReceiver RemoteVideo { get; private set; }
+    int lastSentFrameBytes;
     bool helloSent;
     string lastServerKey = "";
     float nextPresenceCheck;
@@ -80,6 +83,8 @@ public class PhoneRuntime : MonoBehaviour
     void OnDestroy()
     {
         relay?.Dispose();
+        Video?.Dispose();
+        RemoteVideo?.Dispose();
         Game?.Dispose();
         View?.Dispose();
         if (Instance == this)
@@ -90,7 +95,7 @@ public class PhoneRuntime : MonoBehaviour
 
     void Update()
     {
-        relay.Pump(Handle, Plugin.Log);
+        relay.Pump(Handle, OnBinary, Plugin.Log);
         if (relay.IsConnected && !helloSent)
         {
             TrySendHello();
@@ -116,7 +121,57 @@ public class PhoneRuntime : MonoBehaviour
             FinishCall("No answer");
         }
         ExpireTyping();
+        UpdateVideo();
         View.Tick();
+    }
+
+    // Video runs only while a call is connected.
+    void UpdateVideo()
+    {
+        bool live = Data.Call.Phase == CallPhase.Active;
+        if (live && Video == null)
+        {
+            Video = new VideoCapture(Config);
+            RemoteVideo = new VideoReceiver();
+            Data.Touch();
+        }
+        else if (!live && Video != null)
+        {
+            Video.Dispose();
+            Video = null;
+            RemoteVideo.Dispose();
+            RemoteVideo = null;
+            Data.Touch();
+        }
+        if (Video == null)
+        {
+            return;
+        }
+        RemoteVideo.Tick();
+        if (Video.TryTakeFrame(out byte[] frame) && relay.SendBinary(frame))
+        {
+            lastSentFrameBytes = frame.Length;
+        }
+        Video.LogStats(lastSentFrameBytes);
+    }
+
+    void LateUpdate()
+    {
+        Video?.LateTick();
+    }
+
+    void OnBinary(byte[] frame)
+    {
+        RemoteVideo?.OnFrame(frame);
+    }
+
+    public void FlipCamera()
+    {
+        if (Video != null)
+        {
+            Video.Mode = Video.Mode == PhoneCameraMode.Selfie ? PhoneCameraMode.Rear : PhoneCameraMode.Selfie;
+            Data.Touch();
+        }
     }
 
     readonly System.Collections.Generic.List<string> expiredTyping = new System.Collections.Generic.List<string>();

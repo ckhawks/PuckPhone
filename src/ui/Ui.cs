@@ -221,7 +221,8 @@ public static class Ui
 
     public static string Clock()
     {
-        return DateTime.Now.ToString("H:mm");
+        // 12-hour like a phone lock screen: 12:58, not 0:58.
+        return DateTime.Now.ToString("h:mm");
     }
 
     public static string Duration(float seconds)

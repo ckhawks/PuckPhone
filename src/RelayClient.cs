@@ -19,6 +19,8 @@ public sealed class RelayClient : IDisposable
     public const string DISCONNECTED = "_disconnected";
 
     readonly ConcurrentQueue<JObject> inbox = new ConcurrentQueue<JObject>();
+    readonly ConcurrentQueue<byte[]> binaryInbox = new ConcurrentQueue<byte[]>();
+    int pendingBinarySends;
     readonly ConcurrentQueue<string> logs = new ConcurrentQueue<string>();
     readonly SemaphoreSlim sendLock = new SemaphoreSlim(1, 1);
     readonly CancellationTokenSource cts = new CancellationTokenSource();
@@ -65,8 +67,42 @@ public sealed class RelayClient : IDisposable
         return true;
     }
 
+    // Video frames. Dropped instead of queued when the previous one has not gone out yet,
+    // so a slow connection lowers the frame rate rather than adding delay.
+    public bool SendBinary(byte[] data)
+    {
+        ClientWebSocket current = socket;
+        if (current == null || current.State != WebSocketState.Open)
+        {
+            return false;
+        }
+        if (Interlocked.Increment(ref pendingBinarySends) > 1)
+        {
+            Interlocked.Decrement(ref pendingBinarySends);
+            return false;
+        }
+        Task.Run(async () =>
+        {
+            await sendLock.WaitAsync(cts.Token).ConfigureAwait(false);
+            try
+            {
+                await current.SendAsync(new ArraySegment<byte>(data), WebSocketMessageType.Binary, true, cts.Token).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                logs.Enqueue($"Video send failed: {e.Message}");
+            }
+            finally
+            {
+                sendLock.Release();
+                Interlocked.Decrement(ref pendingBinarySends);
+            }
+        });
+        return true;
+    }
+
     // Main thread.
-    public void Pump(Action<JObject> handler, Action<string> log)
+    public void Pump(Action<JObject> handler, Action<byte[]> binaryHandler, Action<string> log)
     {
         while (logs.TryDequeue(out string line))
         {
@@ -75,6 +111,10 @@ public sealed class RelayClient : IDisposable
         while (inbox.TryDequeue(out JObject message))
         {
             handler(message);
+        }
+        while (binaryInbox.TryDequeue(out byte[] frame))
+        {
+            binaryHandler(frame);
         }
     }
 
@@ -152,6 +192,14 @@ public sealed class RelayClient : IDisposable
                 {
                     logs.Enqueue($"Bad relay message: {e.Message}");
                 }
+            }
+            else if (result.MessageType == WebSocketMessageType.Binary)
+            {
+                // Only the newest couple of frames matter.
+                while (binaryInbox.Count > 2 && binaryInbox.TryDequeue(out _))
+                {
+                }
+                binaryInbox.Enqueue(message.ToArray());
             }
             message.SetLength(0);
         }

@@ -20,6 +20,13 @@ public class PhoneConfig
     public bool leftSide = false;
     public float ringVolume = 0.6f;
 
+    // FaceTime video.
+    public float videoFps = 8f;
+    public int videoQuality = 55;
+    // Selfie camera distance in front of the face and height offset from the head, in world units.
+    public float selfieDistance = 1.2f;
+    public float selfieHeight = 0f;
+
     // The mod folder that holds shared data. The DLL itself lives in a B<build> sub-folder.
     public static string ModRoot
     {

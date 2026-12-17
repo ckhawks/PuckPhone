@@ -214,7 +214,13 @@ console.log(`PuckPhone mock relay on ws://127.0.0.1:${PORT}`);
 wss.on("connection", ws => {
   let me = null;
 
-  ws.on("message", raw => {
+  ws.on("message", (raw, isBinary) => {
+    if (isBinary) {
+      if (me) {
+        forwardVideo(me, raw);
+      }
+      return;
+    }
     let message;
     try {
       message = JSON.parse(raw.toString());
@@ -387,6 +393,36 @@ wss.on("connection", ws => {
     }
   }
 });
+
+// ---- Video ----
+
+// Frames go only to the other person on a connected call. A receiver that is behind gets
+// frames dropped rather than queued, so video stays live instead of lagging.
+const MAX_BUFFERED = 256 * 1024;
+
+function forwardVideo(from, frame) {
+  const call = activeCallOf(from);
+  if (!call || call.state !== "active") {
+    return;
+  }
+  const to = call.from === from ? call.to : call.from;
+  if (to === BOT_ID) {
+    // Test Buddy shows you your own camera, slightly delayed, so one person can test video.
+    setTimeout(() => {
+      for (const ws of sockets.get(from) || []) {
+        if (ws.readyState === ws.OPEN && ws.bufferedAmount < MAX_BUFFERED) {
+          ws.send(frame, { binary: true });
+        }
+      }
+    }, 250);
+    return;
+  }
+  for (const ws of sockets.get(to) || []) {
+    if (ws.readyState === ws.OPEN && ws.bufferedAmount < MAX_BUFFERED) {
+      ws.send(frame, { binary: true });
+    }
+  }
+}
 
 // Test Buddy says hi once, so there is something in Messages right away.
 function greetOnce(steamId) {
