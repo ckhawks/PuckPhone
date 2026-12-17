@@ -187,16 +187,20 @@ public class ThreadScreen : PhoneScreen
         sheet.style.paddingRight = 8;
         Root.Add(sheet);
 
-        ReplyRow(sheet, "Type message...", "type", () => View.BeginTyping("Message " + contact.Name, typed => Phone.SendText(Peer, typed), Peer), Ui.Blue);
+        ReplyRow(sheet, Glyph.Chat, "Type message...", "type", () => View.BeginTyping("Message " + contact.Name, typed => Phone.SendText(Peer, typed), Peer), Ui.Blue);
 
         Scroll = new ScrollView(ScrollViewMode.Horizontal);
         Scroll.pickingMode = PickingMode.Ignore;
         Scroll.verticalScrollerVisibility = ScrollerVisibility.Hidden;
         Scroll.horizontalScrollerVisibility = ScrollerVisibility.Hidden;
         Scroll.style.flexShrink = 0;
-        Scroll.style.marginTop = 6;
-        Scroll.style.marginBottom = 6;
+        // A horizontal ScrollView does not grow to its content's height; without this the
+        // pills collapse to empty bars.
+        Scroll.style.height = 36;
+        Scroll.style.marginTop = 8;
+        Scroll.style.marginBottom = 8;
         Scroll.contentContainer.style.flexDirection = FlexDirection.Row;
+        Scroll.contentContainer.style.alignItems = Align.Center;
         Scroll.contentContainer.style.paddingLeft = 2;
         Scroll.contentContainer.style.paddingRight = 8;
         sheet.Add(Scroll);
@@ -209,7 +213,7 @@ public class ThreadScreen : PhoneScreen
         lastPill = ItemCount - 1;
         rememberedPill = Mathf.Clamp(rememberedPill, firstPill, lastPill);
 
-        ReplyRow(sheet, "FaceTime " + contact.Name, "facetime", () => Phone.StartCall(Peer), Ui.Green);
+        ReplyRow(sheet, Glyph.Video, "FaceTime " + contact.Name, "facetime", () => Phone.StartCall(Peer), Ui.Green);
     }
 
     int firstPill;
@@ -269,8 +273,10 @@ public class ThreadScreen : PhoneScreen
     {
         VisualElement pill = Ui.Box();
         pill.style.flexShrink = 0;
+        pill.style.height = 30;
+        pill.style.justifyContent = Justify.Center;
         pill.style.marginRight = 6;
-        Ui.Padding(pill, 6, 12);
+        Ui.Padding(pill, 0, 12);
         Ui.Radius(pill, 15);
         Label label = Ui.Label(text, 12, Ui.Text);
         pill.Add(label);
@@ -283,24 +289,32 @@ public class ThreadScreen : PhoneScreen
         }, key);
     }
 
-    void ReplyRow(VisualElement parent, string text, string key, Action action, Color? color = null)
+    // An outlined full-width button with an icon, tinted with `color`; filled when selected.
+    void ReplyRow(VisualElement parent, Glyph glyph, string text, string key, Action action, Color color)
     {
-        string tag = "";
-        VisualElement row = Ui.Row();
-        row.style.justifyContent = Justify.SpaceBetween;
-        Ui.Padding(row, 7, 10);
-        Ui.Radius(row, 10);
-        Label label = Ui.Label(text, 13, color ?? Ui.Text);
+        VisualElement row = Ui.Row(8);
+        row.style.height = 36;
+        row.style.flexShrink = 0;
+        Ui.Padding(row, 0, 14);
+        Ui.Radius(row, 18);
+        Color outline = new Color(color.r, color.g, color.b, 0.55f);
+        Ui.Border(row, 1.5f, outline);
+        // Icons are drawn in a fixed color, so keep a white copy for the selected state.
+        VisualElement icon = Icons.Make(glyph, 16, color);
+        VisualElement iconOn = Icons.Make(glyph, 16, Color.white);
+        iconOn.style.display = DisplayStyle.None;
+        row.Add(icon);
+        row.Add(iconOn);
+        Label label = Ui.Label(text, 13, color);
         row.Add(label);
-        if (tag != "")
-        {
-            row.Add(Ui.Label(tag, 9, Ui.Muted));
-        }
         parent.Add(row);
         AddItem(row, action, (element, on) =>
         {
-            element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
-            label.style.color = on ? Color.white : color ?? Ui.Text;
+            element.style.backgroundColor = on ? color : new Color(0, 0, 0, 0);
+            Ui.Border(element, 1.5f, on ? color : outline);
+            label.style.color = on ? Color.white : color;
+            icon.style.display = on ? DisplayStyle.None : DisplayStyle.Flex;
+            iconOn.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
         }, key);
     }
 
