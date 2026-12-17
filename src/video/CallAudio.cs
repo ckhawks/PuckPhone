@@ -38,11 +38,22 @@ public class CallAudio : IDisposable
     public float OutgoingLevel { get; private set; }
 
     readonly ConcurrentQueue<byte[]> outgoing = new ConcurrentQueue<byte[]>();
-    // Decoded voice waiting to play. One writer (main thread), one reader (audio thread):
-    // a fixed ring buffer, not a queue of individual samples, which was heavy enough to lag.
-    float[] ring;
-    volatile int ringWrite;
-    volatile int ringRead;
+    // Decoded voice waiting to play, one ring buffer per person talking (group calls mix them).
+    // One writer (main thread), one reader (audio thread) each: fixed buffers, not a queue of
+    // individual samples, which was heavy enough to lag.
+    sealed class Ring
+    {
+        public float[] Buffer;
+        public volatile int Write;
+        public volatile int Read;
+    }
+
+    readonly System.Collections.Generic.Dictionary<string, Ring> rings = new System.Collections.Generic.Dictionary<string, Ring>();
+    // What the audio thread iterates; replaced (never mutated) when someone new starts talking.
+    volatile Ring[] ringSnapshot = new Ring[0];
+
+    // Time.unscaledTime each person was last heard, for the "talking" glow on group tiles.
+    public readonly System.Collections.Generic.Dictionary<string, float> LastHeard = new System.Collections.Generic.Dictionary<string, float>();
     readonly GameObject audioObject;
     readonly AudioSource source;
     readonly uint sampleRate;
@@ -73,7 +84,6 @@ public class CallAudio : IDisposable
         Active = this;
         sampleRate = SteamManager.IsInitialized ? Math.Max(SteamUser.GetVoiceOptimalSampleRate(), 11025u) : 24000u;
         decompressBuffer = new byte[sampleRate * 2];
-        ring = new float[sampleRate];
         float dt = 1f / sampleRate;
         float hpRc = 1f / (2f * Mathf.PI * Mathf.Clamp(lowCutHz, 20f, 2000f));
         float lpRc = 1f / (2f * Mathf.PI * Mathf.Clamp(highCutHz, 1000f, 16000f));
@@ -174,7 +184,7 @@ public class CallAudio : IDisposable
         outgoingPeak = 0;
     }
 
-    public void OnFrame(byte[] frame)
+    public void OnFrame(string sender, byte[] frame)
     {
         if (frame.Length < 2 || !SteamManager.IsInitialized)
         {
@@ -189,10 +199,19 @@ public class CallAudio : IDisposable
         {
             return;
         }
+        if (!rings.TryGetValue(sender ?? "", out Ring ring))
+        {
+            ring = new Ring { Buffer = new float[sampleRate] };
+            rings[sender ?? ""] = ring;
+            Ring[] next = new Ring[rings.Count];
+            rings.Values.CopyTo(next, 0);
+            ringSnapshot = next;
+        }
+        LastHeard[sender ?? ""] = Time.unscaledTime;
         // Cap the backlog to half a second so a burst cannot build up delay.
-        int capacity = ring.Length;
-        int write = ringWrite;
-        int buffered = (write - ringRead + capacity) % capacity;
+        int capacity = ring.Buffer.Length;
+        int write = ring.Write;
+        int buffered = (write - ring.Read + capacity) % capacity;
         int room = capacity / 2 - buffered;
         float peak = 0;
         for (int i = 0; i + 1 < written && room > 0; i += 2, room--)
@@ -200,10 +219,10 @@ public class CallAudio : IDisposable
             short sample = (short)(decompressBuffer[i] | (decompressBuffer[i + 1] << 8));
             float value = sample / 32768f;
             peak = Mathf.Max(peak, Mathf.Abs(value));
-            ring[write] = value;
+            ring.Buffer[write] = value;
             write = (write + 1) % capacity;
         }
-        ringWrite = write;
+        ring.Write = write;
         incomingPeak = Mathf.Max(incomingPeak, peak);
         stats.Received++;
     }
@@ -231,16 +250,20 @@ public class CallAudio : IDisposable
     void OnAudioRead(float[] data)
     {
         float peak = 0;
-        int capacity = ring.Length;
-        int read = ringRead;
-        int write = ringWrite;
+        Ring[] all = ringSnapshot;
         for (int i = 0; i < data.Length; i++)
         {
+            // Mix everyone talking.
             float x = 0f;
-            if (read != write)
+            for (int r = 0; r < all.Length; r++)
             {
-                x = ring[read];
-                read = (read + 1) % capacity;
+                Ring ring = all[r];
+                int read = ring.Read;
+                if (read != ring.Write)
+                {
+                    x += ring.Buffer[read];
+                    ring.Read = (read + 1) % ring.Buffer.Length;
+                }
             }
             // Phone-line band: two high-pass and two low-pass stages for a steeper, lo-fi cut,
             // then a soft clip for a touch of grit.
@@ -256,7 +279,6 @@ public class CallAudio : IDisposable
             data[i] = y / (1f + Mathf.Abs(y));
             peak = Mathf.Max(peak, Mathf.Abs(data[i]));
         }
-        ringRead = read;
         callbackLevel = peak;
     }
 

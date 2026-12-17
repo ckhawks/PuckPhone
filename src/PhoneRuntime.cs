@@ -23,7 +23,9 @@ public class PhoneRuntime : MonoBehaviour
 
     RelayClient relay;
     public VideoCapture Video { get; private set; }
-    public VideoReceiver RemoteVideo { get; private set; }
+    // One receiver per person sending video (several on a group call).
+    public readonly System.Collections.Generic.Dictionary<string, VideoReceiver> RemoteVideos = new System.Collections.Generic.Dictionary<string, VideoReceiver>();
+    public VideoReceiver RemoteVideo => RemoteVideos.TryGetValue(SoleOther(), out VideoReceiver v) ? v : null;
     public CallAudio CallVoice { get; private set; }
     int lastSentFrameBytes;
     bool helloSent;
@@ -99,7 +101,11 @@ public class PhoneRuntime : MonoBehaviour
         relay?.Dispose();
         Rink?.Clear();
         Video?.Dispose();
-        RemoteVideo?.Dispose();
+        foreach (VideoReceiver v in RemoteVideos.Values)
+        {
+            v.Dispose();
+        }
+        RemoteVideos.Clear();
         CallVoice?.Dispose();
         Game?.Dispose();
         View?.Dispose();
@@ -172,7 +178,7 @@ public class PhoneRuntime : MonoBehaviour
         {
             Video = new VideoCapture(Config);
             Video.TalkLevel = () => CallVoice != null && !CallVoice.Muted ? CallVoice.OutgoingLevel : 0f;
-            RemoteVideo = new VideoReceiver();
+
             CallVoice = new CallAudio(Config);
             Data.Touch();
         }
@@ -180,8 +186,11 @@ public class PhoneRuntime : MonoBehaviour
         {
             Video.Dispose();
             Video = null;
-            RemoteVideo.Dispose();
-            RemoteVideo = null;
+            foreach (VideoReceiver v in RemoteVideos.Values)
+            {
+                v.Dispose();
+            }
+            RemoteVideos.Clear();
             CallVoice.Dispose();
             CallVoice = null;
             Data.Touch();
@@ -190,7 +199,10 @@ public class PhoneRuntime : MonoBehaviour
         {
             return;
         }
-        RemoteVideo.Tick();
+        foreach (VideoReceiver v in RemoteVideos.Values)
+        {
+            v.Tick();
+        }
         CallVoice.Tick();
         // Voice is small and time-critical: send everything queued, it never waits behind video.
         while (CallVoice.TryTakeFrame(out byte[] voice))
@@ -210,20 +222,61 @@ public class PhoneRuntime : MonoBehaviour
         Video?.LateTick();
     }
 
+    // The one other person on a two-person call (also after a group call shrinks back to two).
+    public string SoleOther()
+    {
+        CallState call = Data.Call;
+        string only = null;
+        int active = 0;
+        foreach (CallMember m in call.Members)
+        {
+            if (!m.Ringing)
+            {
+                active++;
+                only = m.Contact.SteamId;
+            }
+        }
+        return active == 1 ? only : call.PeerSteamId ?? "";
+    }
+
+    // Group-call frames come wrapped with the sender: [0xFE, idLength, id..., frame...].
     void OnBinary(byte[] frame)
     {
-        if (frame.Length == 0)
+        if (frame.Length == 0 || Video == null)
         {
             return;
         }
+        string sender = SoleOther();
+        if (frame[0] == 0xFE)
+        {
+            if (frame.Length < 3 || frame.Length < 2 + frame[1] + 1)
+            {
+                return;
+            }
+            sender = System.Text.Encoding.UTF8.GetString(frame, 2, frame[1]);
+            byte[] inner = new byte[frame.Length - 2 - frame[1]];
+            Buffer.BlockCopy(frame, 2 + frame[1], inner, 0, inner.Length);
+            frame = inner;
+        }
         if (frame[0] == CallAudio.FRAME_KIND_VOICE)
         {
-            CallVoice?.OnFrame(frame);
+            CallVoice?.OnFrame(sender, frame);
         }
         else
         {
-            RemoteVideo?.OnFrame(frame);
+            if (!RemoteVideos.TryGetValue(sender, out VideoReceiver receiver))
+            {
+                receiver = new VideoReceiver();
+                RemoteVideos[sender] = receiver;
+                Data.Touch();
+            }
+            receiver.OnFrame(frame);
         }
+    }
+
+    public void AddToCall(string steamId)
+    {
+        SendOrComplain(new JObject { ["type"] = "call_add", ["to"] = steamId });
     }
 
     public void ToggleMute()
@@ -835,6 +888,41 @@ public class PhoneRuntime : MonoBehaviour
                     Data.Touch();
                 }
                 break;
+            case "call_participants":
+                if (Data.Call.Id == Json.Str(message, "callId"))
+                {
+                    Data.Call.Members.Clear();
+                    foreach (JToken p in message["participants"] as JArray ?? new JArray())
+                    {
+                        Contact who = Json.ParseContact(p);
+                        if (who.SteamId == Data.MySteamId)
+                        {
+                            continue;
+                        }
+                        if (!Data.Contacts.ContainsKey(who.SteamId))
+                        {
+                            Data.RememberStranger(who);
+                            who = Data.ContactOrStranger(who.SteamId);
+                        }
+                        Data.Call.Members.Add(new CallMember { Contact = who, Ringing = Json.Str(p, "state") == "ringing" });
+                    }
+                    // Drop video tiles of people who left.
+                    var gone = new System.Collections.Generic.List<string>();
+                    foreach (string id in RemoteVideos.Keys)
+                    {
+                        if (!Data.Call.Members.Exists(m => m.Contact.SteamId == id))
+                        {
+                            gone.Add(id);
+                        }
+                    }
+                    foreach (string id in gone)
+                    {
+                        RemoteVideos[id].Dispose();
+                        RemoteVideos.Remove(id);
+                    }
+                    Data.Touch();
+                }
+                break;
             case "call_incoming":
                 OnIncomingCall(message);
                 break;
@@ -873,6 +961,10 @@ public class PhoneRuntime : MonoBehaviour
                         ? "Restart Puck to sign in to PuckPhone."
                         : "Could not sign in to PuckPhone.";
                     Plugin.LogError($"Relay refused sign-in: {Json.Str(message, "message")}");
+                }
+                if (Json.Str(message, "code") == "call_add_failed")
+                {
+                    View.Notify("Couldn't add them", Json.Str(message, "message"));
                 }
                 if (Json.Str(message, "code") == "call_failed" && Data.Call.Phase == CallPhase.Outgoing)
                 {
@@ -1019,6 +1111,13 @@ public class PhoneRuntime : MonoBehaviour
             }
         }
         Data.Call = new CallState { Id = callId, PeerSteamId = from, Phase = CallPhase.Incoming, WasIncoming = true };
+        if (message["group"] is JArray group)
+        {
+            foreach (JToken name in group)
+            {
+                Data.Call.GroupNames.Add(name.ToString());
+            }
+        }
         Data.Touch();
         Audio.StartRinging();
         View.ShowCall();

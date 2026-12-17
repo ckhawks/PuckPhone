@@ -95,6 +95,16 @@ public class CallState
     public float StartedAt;
     public float EndedAt;
     public string EndReason;
+    // Everyone else on a group call (empty for a plain two-person call), with who is still ringing.
+    public List<CallMember> Members = new List<CallMember>();
+    // For an incoming group call: who else is already on it.
+    public List<string> GroupNames = new List<string>();
+}
+
+public class CallMember
+{
+    public Contact Contact;
+    public bool Ringing;
 }
 
 public static class Json

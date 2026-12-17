@@ -154,10 +154,32 @@ public class CallScreen : PhoneScreen
         Columns = 3;
     }
 
+    // Group calls: one tile per other person, with their video and a glow while they talk.
+    sealed class Tile
+    {
+        public string SteamId;
+        public VisualElement Video;
+        public VisualElement Frame;
+        public int Shown = -1;
+    }
+
+    readonly List<Tile> tiles = new List<Tile>();
+    bool picking;
+
     protected override void Build()
     {
         CallState call = Data.Call;
-        Contact contact = Data.ContactOrStranger(call.PeerSteamId);
+        tiles.Clear();
+        if (picking && call.Phase == CallPhase.Active)
+        {
+            BuildPicker();
+            return;
+        }
+        picking = false;
+        List<CallMember> others = call.Members.FindAll(m => !m.Ringing);
+        bool group = others.Count >= 2;
+        string soleId = Phone.SoleOther();
+        Contact contact = Data.ContactOrStranger(string.IsNullOrEmpty(soleId) ? call.PeerSteamId : soleId);
         (Color top, Color bottom) = Ui.AvatarColors(contact.SteamId);
 
         // Full-bleed feed: the caller's colors and initial until their first video frame arrives.
@@ -182,6 +204,12 @@ public class CallScreen : PhoneScreen
         remote.style.display = DisplayStyle.None;
         feed.Add(remote);
         shownFrame = -1;
+        if (group)
+        {
+            placeholder.style.display = DisplayStyle.None;
+            remote = null;
+            BuildTiles(feed, others);
+        }
 
         // Dark fade behind the name and timer so they read over bright video.
         VisualElement shade = Ui.Abs(Ui.Box(), top: 0, right: 0, left: 0);
@@ -241,12 +269,24 @@ public class CallScreen : PhoneScreen
         VisualElement info = Ui.Box();
         info.style.alignItems = Align.Center;
         info.style.marginTop = 6;
-        Label name = Ui.Label(contact.Name, 22, Color.white, FontStyle.Bold);
+        string title = group ? string.Join(", ", others.ConvertAll(m => m.Contact.Name)) : contact.Name;
+        Label name = Ui.Label(title, group ? 17 : 22, Color.white, FontStyle.Bold);
         info.Add(name);
+        if (call.Phase == CallPhase.Incoming && call.GroupNames.Count > 0)
+        {
+            Label with = Ui.Label("with " + string.Join(", ", call.GroupNames), 11, new Color(1, 1, 1, 0.75f));
+            info.Add(with);
+        }
+        List<CallMember> ringingOthers = call.Members.FindAll(m => m.Ringing);
+        if (call.Phase == CallPhase.Active && ringingOthers.Count > 0)
+        {
+            Label adding = Ui.Label("Calling " + string.Join(", ", ringingOthers.ConvertAll(m => m.Contact.Name)) + "...", 11, new Color(1, 1, 1, 0.75f));
+            info.Add(adding);
+        }
         timer = Ui.Label(StatusText(call), 15, new Color(1, 1, 1, 0.85f));
         timer.style.marginTop = 2;
         info.Add(timer);
-        string sub = contact.Number + (contact.Online && contact.ServerName != "" ? "  ·  " + contact.ServerName : "");
+        string sub = group ? (others.Count + 1) + " people" : contact.Number + (contact.Online && contact.ServerName != "" ? "  ·  " + contact.ServerName : "");
         Label where = Ui.Label(sub, 10, new Color(1, 1, 1, 0.6f));
         where.style.marginTop = 2;
         info.Add(where);
@@ -295,19 +335,126 @@ public class CallScreen : PhoneScreen
         }
         else
         {
-            Columns = 3;
+            Columns = 4;
             // Shows the camera in use; pressing it moves to the next one.
             string flipLabel = Phone.Video == null ? "Camera" : Phone.Video.Mode.ToString();
             Button(controls, Glyph.Swap, new Color(1, 1, 1, 0.18f), flipLabel, Phone.Video != null ? Phone.FlipCamera : null);
             bool muted = Phone.CallVoice != null && Phone.CallVoice.Muted;
             Button(controls, Glyph.Mic, muted ? Ui.Hex("#ff9f0a") : new Color(1, 1, 1, 0.18f), muted ? "Unmute" : "Mute", Phone.CallVoice != null ? Phone.ToggleMute : null);
-            Button(controls, Glyph.HangUp, Ui.Red, "End", () => Phone.EndCall());
+            bool canAdd = call.Phase == CallPhase.Active && call.Members.Count < 3;
+            Button(controls, Glyph.Plus, new Color(1, 1, 1, 0.18f), "Add", canAdd ? () =>
+            {
+                picking = true;
+                Rebuild();
+            } : (System.Action)null);
+            Button(controls, Glyph.HangUp, Ui.Red, group ? "Leave" : "End", () => Phone.EndCall());
             if (builtPhase != call.Phase)
             {
-                Select(2);
+                Select(3);
             }
         }
         builtPhase = call.Phase;
+    }
+
+    // 2 people: stacked halves. 3: a 2x2 grid with one empty corner.
+    void BuildTiles(VisualElement feed, List<CallMember> others)
+    {
+        int count = Mathf.Min(others.Count, 3);
+        for (int i = 0; i < count; i++)
+        {
+            Contact who = others[i].Contact;
+            VisualElement frame = Ui.Abs(Ui.Box());
+            if (count == 2)
+            {
+                frame.style.left = 0;
+                frame.style.right = 0;
+                frame.style.top = Length.Percent(i * 50);
+                frame.style.height = Length.Percent(50);
+            }
+            else
+            {
+                frame.style.left = Length.Percent(i % 2 * 50);
+                frame.style.top = Length.Percent(i / 2 * 50);
+                frame.style.width = Length.Percent(50);
+                frame.style.height = Length.Percent(50);
+            }
+            (Color a, Color b) = Ui.AvatarColors(who.SteamId);
+            frame.style.backgroundImage = Textures.Vertical(Color.Lerp(a, Color.black, 0.5f), Color.Lerp(b, Color.black, 0.8f));
+            frame.style.alignItems = Align.Center;
+            frame.style.justifyContent = Justify.Center;
+            Ui.Border(frame, 2, new Color(0, 0, 0, 0.6f));
+            frame.Add(Ui.Avatar(who.SteamId, who.Name, 56));
+            VisualElement video = Ui.Abs(Ui.Box(), top: 0, right: 0, bottom: 0, left: 0);
+            video.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            video.style.display = DisplayStyle.None;
+            frame.Add(video);
+            Label label = Ui.Abs(Ui.Label(who.Name, 11, Color.white, FontStyle.Bold), bottom: 6, left: 8);
+            frame.Add(label);
+            feed.Add(frame);
+            tiles.Add(new Tile { SteamId = who.SteamId, Video = video, Frame = frame });
+        }
+    }
+
+    void TickTiles()
+    {
+        CallAudio audio = Phone.CallVoice;
+        foreach (Tile tile in tiles)
+        {
+            if (Phone.RemoteVideos.TryGetValue(tile.SteamId, out VideoReceiver video) && video.HasFrame && video.FrameNumber != tile.Shown)
+            {
+                if (tile.Shown < 0)
+                {
+                    tile.Video.style.backgroundImage = new StyleBackground(video.Texture);
+                    tile.Video.style.display = DisplayStyle.Flex;
+                }
+                tile.Shown = video.FrameNumber;
+                tile.Video.MarkDirtyRepaint();
+            }
+            bool talking = audio != null && audio.LastHeard.TryGetValue(tile.SteamId, out float at) && Time.unscaledTime - at < 0.3f;
+            Color border = talking ? Ui.Green : new Color(0, 0, 0, 0.6f);
+            if (tile.Frame.resolvedStyle.borderTopColor != border)
+            {
+                Ui.Border(tile.Frame, 2, border);
+            }
+        }
+    }
+
+    // Who to add: contacts who are online and not on this call.
+    void BuildPicker()
+    {
+        Columns = 1;
+        Header("Add to call");
+        List();
+        List<Contact> candidates = new List<Contact>();
+        foreach (Contact c in Data.Contacts.Values)
+        {
+            if (c.SteamId == "bot-test-buddy" || c.SteamId == Data.Call.PeerSteamId || Data.Call.Members.Exists(m => m.Contact.SteamId == c.SteamId))
+            {
+                continue;
+            }
+            if (c.Online && !c.DoNotDisturb)
+            {
+                candidates.Add(c);
+            }
+        }
+        if (candidates.Count == 0)
+        {
+            Empty("No one else is online right now.");
+            return;
+        }
+        candidates.Sort((x, y) => string.Compare(x.Name, y.Name, System.StringComparison.OrdinalIgnoreCase));
+        foreach (Contact c in candidates)
+        {
+            string id = c.SteamId;
+            VisualElement avatar = Ui.Avatar(id, c.Name, 36);
+            Ui.AddStatusDot(avatar, c, 10);
+            ListRow(avatar, c.Name, c.Presence(), "", () =>
+            {
+                Phone.AddToCall(id);
+                picking = false;
+                Rebuild();
+            }, id);
+        }
     }
 
     // A row of small bars that light up from the left with the level.
@@ -413,6 +560,7 @@ public class CallScreen : PhoneScreen
             remote.MarkDirtyRepaint();
         }
         selfView?.MarkDirtyRepaint();
+        TickTiles();
 
         CallAudio audio = Phone.CallVoice;
         if (audio != null)
@@ -439,6 +587,12 @@ public class CallScreen : PhoneScreen
     // Backspace declines a ringing call or ends an active one.
     public override bool OnBack()
     {
+        if (picking)
+        {
+            picking = false;
+            Rebuild();
+            return true;
+        }
         if (Data.Call.Phase == CallPhase.Ended)
         {
             Phone.DismissEndedCall();
