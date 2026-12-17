@@ -306,6 +306,17 @@ wss.on("connection", ws => {
         break;
       }
 
+      case "remove_contact": {
+        const them = String(message.steamId || "");
+        if (!db.users[them] || them === me || them === BOT_ID) break;
+        user.contacts = user.contacts.filter(c => c !== them);
+        db.users[them].contacts = db.users[them].contacts.filter(c => c !== me);
+        save();
+        sendTo(me, { type: "contact_removed", steamId: them });
+        sendTo(them, { type: "contact_removed", steamId: me });
+        break;
+      }
+
       case "block": {
         const them = String(message.steamId || "");
         if (!db.users[them] || them === me || them === BOT_ID) break;

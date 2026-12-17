@@ -203,6 +203,14 @@ public class ContactScreen : PhoneScreen
             safety.style.marginRight = 16;
             Root.Add(safety);
             bool blocked = Data.Blocked.ContainsKey(steamId);
+            if (Data.Contacts.ContainsKey(steamId))
+            {
+                SafetyRow(safety, "Remove from contacts", Ui.Text, () =>
+                {
+                    Phone.RemoveContact(steamId);
+                    View.Pop();
+                });
+            }
             SafetyRow(safety, blocked ? "Unblock " + contact.Name : "Block " + contact.Name, blocked ? Ui.Text : Ui.Red, () =>
             {
                 if (blocked)

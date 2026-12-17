@@ -541,6 +541,11 @@ public class PhoneRuntime : MonoBehaviour
         }
     }
 
+    public void RemoveContact(string steamId)
+    {
+        SendOrComplain(new JObject { ["type"] = "remove_contact", ["steamId"] = steamId });
+    }
+
     public void Block(string steamId)
     {
         SendOrComplain(new JObject { ["type"] = "block", ["steamId"] = steamId });
@@ -664,6 +669,16 @@ public class PhoneRuntime : MonoBehaviour
             case "unblocked":
                 Data.Blocked.Remove(Json.Str(message, "steamId"));
                 Data.Touch();
+                break;
+            case "contact_removed":
+                // They are still someone you have talked to; keep them as a stranger.
+                string removedId = Json.Str(message, "steamId");
+                if (Data.Contacts.TryGetValue(removedId, out Contact removed))
+                {
+                    Data.Contacts.Remove(removedId);
+                    Data.RememberStranger(removed);
+                    Data.Touch();
+                }
                 break;
             case "contact_hidden":
                 // Someone blocked us: they now look offline. Update whatever we have of them.

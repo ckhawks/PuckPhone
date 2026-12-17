@@ -184,6 +184,16 @@ a.send({ type: "phone_state", state: { open: true, ringing: false, typing: true,
 const seen = await b.next("phone_state");
 check(seen.from === "76561190000000001" && seen.state.typing === true, "players on the same server see each other's phone");
 
+a.send({ type: "remove_contact", steamId: "76561190000000002" });
+check((await a.next("contact_removed")).steamId === "76561190000000002", "removing a contact confirms to you");
+check((await b.next("contact_removed")).steamId === "76561190000000001", "and removes you from theirs");
+a.send({ type: "add_contact", number: mb.number });
+await a.next("request_sent");
+await b.next("friend_request");
+b.send({ type: "respond_request", steamId: "76561190000000001", accept: true });
+await a.next("contact");
+await b.next("contact");
+
 a.send({ type: "chat_send", body: "hello everyone badword" });
 const heard = await b.next("chat");
 check(heard.message.body.startsWith("hello everyone"), "global chat reaches other players");
