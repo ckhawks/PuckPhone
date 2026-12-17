@@ -22,6 +22,7 @@ public class PhoneConfig
 
     // FaceTime video.
     public float videoFps = 8f;
+    public float callVolume = 1f;
     public int videoQuality = 55;
     // Selfie camera distance in front of the face and height offset from the head, in world units.
     public float selfieDistance = 1.2f;

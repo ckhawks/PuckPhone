@@ -159,10 +159,17 @@ public class ThreadScreen : PhoneScreen
 
         if (replies == null || repliesForCount != thread.Count)
         {
+            // Back to "Type message" on open and after you send; an incoming message keeps
+            // whatever you had highlighted (the rows are keyed by their text).
+            bool sentByMe = thread.Count > 0 && thread[thread.Count - 1].From == Data.MySteamId;
+            bool firstBuild = replies == null;
             repliesForCount = thread.Count;
             ReplyContext context = Phone.Game.BuildReplyContext(contact, Data.UnansweredFrom(Peer), Data.LastIncomingFrom(Peer), Data.MyNumber);
             replies = QuickReplies.Build(context, new System.Random());
-            Select(0);
+            if (firstBuild || sentByMe)
+            {
+                Select(0);
+            }
         }
 
         VisualElement sheet = Ui.Box();
@@ -189,17 +196,18 @@ public class ThreadScreen : PhoneScreen
         sheet.Add(Scroll);
 
         // Typing comes first and is selected by default; canned replies are one Down away.
-        ReplyRow("Type message...", "", () => View.BeginTyping("Message " + contact.Name, typed => Phone.SendText(Peer, typed), Peer), Ui.Blue);
+        ReplyRow("Type message...", "type", () => View.BeginTyping("Message " + contact.Name, typed => Phone.SendText(Peer, typed), Peer), Ui.Blue);
         foreach (string reply in replies)
         {
             string text = reply;
-            ReplyRow(text, "", () => Phone.SendText(Peer, text));
+            ReplyRow(text, "reply:" + text, () => Phone.SendText(Peer, text));
         }
-        ReplyRow("FaceTime " + contact.Name, "", () => Phone.StartCall(Peer), Ui.Green);
+        ReplyRow("FaceTime " + contact.Name, "facetime", () => Phone.StartCall(Peer), Ui.Green);
     }
 
-    void ReplyRow(string text, string tag, Action action, Color? color = null)
+    void ReplyRow(string text, string key, Action action, Color? color = null)
     {
+        string tag = "";
         VisualElement row = Ui.Row();
         row.style.justifyContent = Justify.SpaceBetween;
         Ui.Padding(row, 7, 10);
@@ -215,7 +223,7 @@ public class ThreadScreen : PhoneScreen
         {
             element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
             label.style.color = on ? Color.white : color ?? Ui.Text;
-        });
+        }, key);
     }
 
     // Three dots that bounce in turn while the other person types.

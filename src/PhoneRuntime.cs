@@ -19,6 +19,7 @@ public class PhoneRuntime : MonoBehaviour
     RelayClient relay;
     public VideoCapture Video { get; private set; }
     public VideoReceiver RemoteVideo { get; private set; }
+    public CallAudio CallVoice { get; private set; }
     int lastSentFrameBytes;
     bool helloSent;
     string lastServerKey = "";
@@ -85,6 +86,7 @@ public class PhoneRuntime : MonoBehaviour
         relay?.Dispose();
         Video?.Dispose();
         RemoteVideo?.Dispose();
+        CallVoice?.Dispose();
         Game?.Dispose();
         View?.Dispose();
         if (Instance == this)
@@ -133,6 +135,7 @@ public class PhoneRuntime : MonoBehaviour
         {
             Video = new VideoCapture(Config);
             RemoteVideo = new VideoReceiver();
+            CallVoice = new CallAudio(Config.callVolume);
             Data.Touch();
         }
         else if (!live && Video != null)
@@ -141,6 +144,8 @@ public class PhoneRuntime : MonoBehaviour
             Video = null;
             RemoteVideo.Dispose();
             RemoteVideo = null;
+            CallVoice.Dispose();
+            CallVoice = null;
             Data.Touch();
         }
         if (Video == null)
@@ -148,6 +153,12 @@ public class PhoneRuntime : MonoBehaviour
             return;
         }
         RemoteVideo.Tick();
+        CallVoice.Tick();
+        // Voice is small and time-critical: send everything queued, it never waits behind video.
+        while (CallVoice.TryTakeFrame(out byte[] voice))
+        {
+            relay.SendBinaryReliable(voice);
+        }
         if (Video.TryTakeFrame(out byte[] frame) && relay.SendBinary(frame))
         {
             lastSentFrameBytes = frame.Length;
@@ -162,7 +173,27 @@ public class PhoneRuntime : MonoBehaviour
 
     void OnBinary(byte[] frame)
     {
-        RemoteVideo?.OnFrame(frame);
+        if (frame.Length == 0)
+        {
+            return;
+        }
+        if (frame[0] == CallAudio.FRAME_KIND_VOICE)
+        {
+            CallVoice?.OnFrame(frame);
+        }
+        else
+        {
+            RemoteVideo?.OnFrame(frame);
+        }
+    }
+
+    public void ToggleMute()
+    {
+        if (CallVoice != null)
+        {
+            CallVoice.Muted = !CallVoice.Muted;
+            Data.Touch();
+        }
     }
 
     public void FlipCamera()

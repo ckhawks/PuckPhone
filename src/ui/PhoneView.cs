@@ -366,6 +366,10 @@ public class PhoneView : IDisposable
             CancelTyping();
             return;
         }
+        if (keyboard.ctrlKey.isPressed && keyboard.vKey.wasPressedThisFrame)
+        {
+            Paste();
+        }
         // Backspace deletes once, then repeats while held.
         if (keyboard.backspaceKey.wasPressedThisFrame)
         {
@@ -384,6 +388,25 @@ public class PhoneView : IDisposable
             typeCaretOn = caretOn;
             RefreshTypeLabel();
         }
+    }
+
+    void Paste()
+    {
+        string clip = GUIUtility.systemCopyBuffer ?? "";
+        foreach (char raw in clip)
+        {
+            if (typeText.Length >= 300)
+            {
+                break;
+            }
+            // Line breaks become spaces; other control characters are dropped.
+            char c = raw == '\n' || raw == '\r' || raw == '\t' ? ' ' : raw;
+            if (!char.IsControl(c))
+            {
+                typeText.Append(c);
+            }
+        }
+        RefreshTypeLabel();
     }
 
     void DeleteChar(bool wholeWord)

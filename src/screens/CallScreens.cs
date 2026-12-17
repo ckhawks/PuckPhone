@@ -80,6 +80,8 @@ public class CallScreen : PhoneScreen
     VisualElement selfView;
     VisualElement poor;
     VisualElement signalBars;
+    VisualElement incomingMeter;
+    VisualElement outgoingMeter;
     int shownFrame = -1;
 
     public CallScreen(PhoneRuntime phone) : base(phone)
@@ -139,6 +141,16 @@ public class CallScreen : PhoneScreen
             selfView.style.backgroundColor = Color.black;
             selfView.style.backgroundImage = new StyleBackground(Background.FromRenderTexture(Phone.Video.Preview));
             selfView.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
+            // Your mic level along the bottom of your own camera.
+            outgoingMeter = Meter(5, 3, 8);
+            Ui.Abs(outgoingMeter, bottom: 4, left: 0, right: 0);
+            outgoingMeter.style.justifyContent = Justify.Center;
+            selfView.Add(outgoingMeter);
+            if (Phone.CallVoice != null && Phone.CallVoice.Muted)
+            {
+                Label muted = Ui.Abs(Ui.Label("Muted", 9, Color.white, FontStyle.Bold), top: 4, left: 6);
+                selfView.Add(muted);
+            }
             Root.Add(selfView);
 
             poor = Ui.Abs(Ui.Row(5), top: 6, left: 12);
@@ -173,6 +185,14 @@ public class CallScreen : PhoneScreen
         Label where = Ui.Label(sub, 10, new Color(1, 1, 1, 0.6f));
         where.style.marginTop = 2;
         info.Add(where);
+        incomingMeter = null;
+        if (call.Phase == CallPhase.Active)
+        {
+            // Their voice level: lights up while you are hearing them.
+            incomingMeter = Meter(7, 5, 14);
+            incomingMeter.style.marginTop = 8;
+            info.Add(incomingMeter);
+        }
         Root.Add(info);
 
         VisualElement spacer = Ui.Box();
@@ -213,7 +233,8 @@ public class CallScreen : PhoneScreen
             Columns = 3;
             string flipLabel = Phone.Video != null && Phone.Video.Mode == PhoneCameraMode.Rear ? "Selfie" : "Rear";
             Button(controls, Glyph.Swap, new Color(1, 1, 1, 0.18f), flipLabel, Phone.Video != null ? Phone.FlipCamera : null);
-            Button(controls, Glyph.Mic, new Color(1, 1, 1, 0.18f), "Mute", null);
+            bool muted = Phone.CallVoice != null && Phone.CallVoice.Muted;
+            Button(controls, Glyph.Mic, muted ? Ui.Hex("#ff9f0a") : new Color(1, 1, 1, 0.18f), muted ? "Unmute" : "Mute", Phone.CallVoice != null ? Phone.ToggleMute : null);
             Button(controls, Glyph.HangUp, Ui.Red, "End", () => Phone.EndCall());
             if (builtPhase != call.Phase)
             {
@@ -221,6 +242,38 @@ public class CallScreen : PhoneScreen
             }
         }
         builtPhase = call.Phase;
+    }
+
+    // A row of small bars that light up from the left with the level.
+    static VisualElement Meter(int count, float width, float height)
+    {
+        VisualElement meter = Ui.Row(2);
+        meter.style.alignItems = Align.FlexEnd;
+        for (int i = 0; i < count; i++)
+        {
+            VisualElement bar = Ui.Box();
+            Ui.Size(bar, width, height * (0.45f + 0.55f * (i + 1) / count));
+            Ui.Radius(bar, 1);
+            bar.style.backgroundColor = Color.white;
+            bar.style.opacity = 0.25f;
+            meter.Add(bar);
+        }
+        return meter;
+    }
+
+    static void SetMeter(VisualElement meter, float level)
+    {
+        if (meter == null)
+        {
+            return;
+        }
+        int lit = Mathf.RoundToInt(Mathf.Clamp01(level) * meter.childCount);
+        for (int i = 0; i < meter.childCount; i++)
+        {
+            bool on = i < lit;
+            meter[i].style.opacity = on ? 1f : 0.25f;
+            meter[i].style.backgroundColor = on ? (i >= meter.childCount - 1 ? Ui.Hex("#ffd25a") : Ui.Green) : Color.white;
+        }
     }
 
     void Button(VisualElement row, Glyph glyph, Color color, string label, System.Action action)
@@ -286,6 +339,13 @@ public class CallScreen : PhoneScreen
             remote.MarkDirtyRepaint();
         }
         selfView?.MarkDirtyRepaint();
+
+        CallAudio audio = Phone.CallVoice;
+        if (audio != null)
+        {
+            SetMeter(incomingMeter, audio.IncomingLevel);
+            SetMeter(outgoingMeter, audio.Muted ? 0f : audio.OutgoingLevel);
+        }
 
         if (poor != null && video != null)
         {

@@ -101,6 +101,33 @@ public sealed class RelayClient : IDisposable
         return true;
     }
 
+    // Voice packets: small, never dropped for backpressure (unlike video).
+    public bool SendBinaryReliable(byte[] data)
+    {
+        ClientWebSocket current = socket;
+        if (current == null || current.State != WebSocketState.Open)
+        {
+            return false;
+        }
+        Task.Run(async () =>
+        {
+            await sendLock.WaitAsync(cts.Token).ConfigureAwait(false);
+            try
+            {
+                await current.SendAsync(new ArraySegment<byte>(data), WebSocketMessageType.Binary, true, cts.Token).ConfigureAwait(false);
+            }
+            catch (Exception e)
+            {
+                logs.Enqueue($"Voice send failed: {e.Message}");
+            }
+            finally
+            {
+                sendLock.Release();
+            }
+        });
+        return true;
+    }
+
     // Main thread.
     public void Pump(Action<JObject> handler, Action<byte[]> binaryHandler, Action<string> log)
     {
@@ -195,11 +222,14 @@ public sealed class RelayClient : IDisposable
             }
             else if (result.MessageType == WebSocketMessageType.Binary)
             {
-                // Only the newest couple of frames matter.
-                while (binaryInbox.Count > 2 && binaryInbox.TryDequeue(out _))
+                // Voice must not be dropped; video only needs the newest couple of frames.
+                byte[] data = message.ToArray();
+                if (data.Length > 0 && data[0] != CallAudio.FRAME_KIND_VOICE && binaryInbox.Count > 8)
                 {
+                    message.SetLength(0);
+                    continue;
                 }
-                binaryInbox.Enqueue(message.ToArray());
+                binaryInbox.Enqueue(data);
             }
             message.SetLength(0);
         }

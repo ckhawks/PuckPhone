@@ -40,6 +40,21 @@ public static class NavigatorInputBlockedPatch
     }
 }
 
+// Every Steam voice read (the game's push-to-talk, or the phone's own open mic during a call)
+// also feeds the live call.
+[HarmonyPatch(typeof(SteamVoice), nameof(SteamVoice.ReadVoice))]
+public static class SteamVoiceReadPatch
+{
+    [HarmonyPostfix]
+    public static void Postfix(byte[] voiceData, uint __result)
+    {
+        if (__result > 0)
+        {
+            CallAudio.Active?.OnVoiceRead(voiceData, __result);
+        }
+    }
+}
+
 // Escape closes the phone's typing box instead of opening the pause menu.
 [HarmonyPatch(typeof(UINavigator), "OnPauseActionPerformed")]
 public static class PauseActionPatch
