@@ -20,6 +20,7 @@ public enum Glyph
     Game,
     Moon,
     Bank,
+    Piano,
 }
 
 // Vector glyphs drawn with Painter2D in a 24x24 box, scaled to the element size.
@@ -157,6 +158,24 @@ public static class Icons
                 p.Fill();
                 Circle(p, 18.5f, 13.8f, 1.4f, s);
                 p.Fill();
+                break;
+            case Glyph.Piano:
+                // Keyboard: white body with three black keys.
+                p.fillColor = new Color(0.15f, 0.15f, 0.18f, 1f);
+                RoundRect(p, 2.5f, 5, 19, 14, 2, s);
+                p.Fill();
+                p.fillColor = Color.white;
+                for (int i = 0; i < 4; i++)
+                {
+                    RoundRect(p, 3.5f + i * 4.4f, 6, 3.9f, 12, 0.8f, s);
+                    p.Fill();
+                }
+                p.fillColor = new Color(0.15f, 0.15f, 0.18f, 1f);
+                for (int i = 0; i < 3; i++)
+                {
+                    RoundRect(p, 6.6f + i * 4.4f, 6, 2.2f, 7, 0.5f, s);
+                    p.Fill();
+                }
                 break;
             case Glyph.Bank:
                 // Roof, three columns, base.

@@ -14,7 +14,11 @@ public class PhoneView : IDisposable
     public const float WIDTH = 300;
     public const float HEIGHT = 620;
 
-    public static bool IsTyping => instance != null && instance.typing;
+    // Typing, or an app that wants the whole keyboard (the piano): game input is blocked.
+    public static bool IsTyping => instance != null && (instance.typing || instance.CapturesKeyboard);
+
+    // True while the visible screen takes letter keys for itself.
+    bool CapturesKeyboard => isOpen && Visible is IKeyboardApp && phone.Data.Call.Phase == CallPhase.None;
     public static bool IsOpenNow => instance != null && instance.isOpen;
     static PhoneView instance;
 
@@ -744,7 +748,7 @@ public class PhoneView : IDisposable
         {
             return false;
         }
-        if (instance.typing)
+        if (instance.typing || instance.CapturesKeyboard)
         {
             return true;
         }

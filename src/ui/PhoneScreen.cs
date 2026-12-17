@@ -5,6 +5,11 @@ using UnityEngine.UIElements;
 
 namespace PuckPhone;
 
+// A screen that reads letter keys itself while visible (the piano). The game gets no input then.
+public interface IKeyboardApp
+{
+}
+
 public enum Nav
 {
     Up,

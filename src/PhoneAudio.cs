@@ -57,6 +57,32 @@ public class PhoneAudio
     }
     public void Hangup() => uiSource.PlayOneShot(hangup);
 
+    readonly System.Collections.Generic.Dictionary<int, AudioClip> notes = new System.Collections.Generic.Dictionary<int, AudioClip>();
+
+    // A piano-ish note: a few decaying harmonics. midi 60 = middle C. Clips are cached.
+    public void PlayNote(int midi)
+    {
+        if (!notes.TryGetValue(midi, out AudioClip clip))
+        {
+            float freq = 440f * Mathf.Pow(2f, (midi - 69) / 12f);
+            float length = 1.6f;
+            float[] data = new float[(int)(RATE * length)];
+            for (int i = 0; i < data.Length; i++)
+            {
+                float t = (float)i / RATE;
+                float attack = Mathf.Min(1f, t / 0.005f);
+                float body = Mathf.Sin(2 * Mathf.PI * freq * t) * Mathf.Exp(-t * 2.2f)
+                    + 0.45f * Mathf.Sin(4 * Mathf.PI * freq * t) * Mathf.Exp(-t * 3.5f)
+                    + 0.2f * Mathf.Sin(6 * Mathf.PI * freq * t) * Mathf.Exp(-t * 5f)
+                    + 0.08f * Mathf.Sin(8 * Mathf.PI * freq * t) * Mathf.Exp(-t * 7f);
+                data[i] = body * attack * 0.22f;
+            }
+            clip = Clip("note" + midi, data);
+            notes[midi] = clip;
+        }
+        uiSource.PlayOneShot(clip, 2f);
+    }
+
     public void StartRinging()
     {
         if (Silent || (ringSource.isPlaying && ringSource.loop))
