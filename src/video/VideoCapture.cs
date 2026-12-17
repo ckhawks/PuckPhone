@@ -180,10 +180,12 @@ public class VideoCapture : IDisposable
     void PlaceSelfie(PlayerBody body, Transform gameCamera)
     {
         Transform head = body.PlayerMesh != null && body.PlayerMesh.PlayerHead != null ? body.PlayerMesh.PlayerHead.transform : body.transform;
-        Vector3 forward = Vector3.ProjectOnPlane(gameCamera.forward, Vector3.up);
+        // Anchored to the body's facing, not where you look: turn your head to look behind you
+        // and the caller sees the back of your head, like a phone held out in front of you.
+        Vector3 forward = Vector3.ProjectOnPlane(body.transform.forward, Vector3.up);
         if (forward.sqrMagnitude < 0.0001f)
         {
-            forward = body.transform.forward;
+            forward = Vector3.ProjectOnPlane(gameCamera.forward, Vector3.up);
         }
         forward.Normalize();
         Vector3 right = Vector3.Cross(Vector3.up, forward);
