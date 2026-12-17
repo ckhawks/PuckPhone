@@ -80,11 +80,24 @@ public sealed class RelayClient : IDisposable
         return true;
     }
 
-    async Task SendLoop(ClientWebSocket ws)
+    CancellationTokenSource connectionCts;
+
+    async Task SendLoop(ClientWebSocket ws, CancellationToken token)
     {
-        while (!cts.IsCancellationRequested && ws.State == WebSocketState.Open)
+        while (!token.IsCancellationRequested && ws.State == WebSocketState.Open)
         {
-            await outboxSignal.WaitAsync(cts.Token).ConfigureAwait(false);
+            try
+            {
+                await outboxSignal.WaitAsync(token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
             if (!outbox.TryDequeue(out (byte[] data, WebSocketMessageType kind, bool video) item))
             {
                 continue;
@@ -137,7 +150,12 @@ public sealed class RelayClient : IDisposable
                 backoffMs = 1000;
                 logs.Enqueue($"Connected to {url}");
                 inbox.Enqueue(new JObject { ["type"] = CONNECTED });
-                Task sender = Task.Run(() => SendLoop(ws));
+                // One sender per connection, stopped when the connection ends. A sender left over
+                // from an old connection would otherwise steal the new connection's messages
+                // (including the sign-in) and fail on its closed socket.
+                connectionCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+                CancellationToken connectionToken = connectionCts.Token;
+                Task sender = Task.Run(() => SendLoop(ws, connectionToken));
                 await ReceiveLoop(ws).ConfigureAwait(false);
             }
             catch (Exception e) when (!cts.IsCancellationRequested)
@@ -151,6 +169,8 @@ public sealed class RelayClient : IDisposable
 
             bool wasOpen = socket == ws;
             socket = null;
+            connectionCts?.Cancel();
+            connectionCts = null;
             while (outbox.TryDequeue(out _))
             {
             }
