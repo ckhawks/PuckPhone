@@ -151,11 +151,14 @@ public class PhoneRuntime : MonoBehaviour
         if (helloSent && Time.unscaledTime >= nextPresenceCheck)
         {
             nextPresenceCheck = Time.unscaledTime + 1f;
-            string key = GameWatcher.ServerKey;
+            // The server's name shows up a moment after its address, so it counts as a change too.
+            // A refresh every minute heals anything the relay missed; it only rebroadcasts changes.
+            string key = GameWatcher.ServerKey + "|" + GameWatcher.ServerName;
             string status = MyStatus();
             string name = MyName();
-            if (key != lastServerKey || status != lastStatus || name != lastName)
+            if (key != lastServerKey || status != lastStatus || name != lastName || Time.unscaledTime >= nextPresenceRefresh)
             {
+                nextPresenceRefresh = Time.unscaledTime + 60f;
                 lastServerKey = key;
                 lastStatus = status;
                 lastName = name;
@@ -432,19 +435,39 @@ public class PhoneRuntime : MonoBehaviour
 
     const float AWAY_AFTER_SECONDS = 300f;
     float lastInputAt;
+    float nextPresenceRefresh;
     string lastStatus = "";
     string lastName = "";
 
-    // Any key or mouse movement counts as being around.
+    // Any key (pressed or held, like skating forward), mouse movement or controller input counts
+    // as being around.
     void TrackIdle()
     {
         UnityEngine.InputSystem.Keyboard keyboard = UnityEngine.InputSystem.Keyboard.current;
         UnityEngine.InputSystem.Mouse mouse = UnityEngine.InputSystem.Mouse.current;
-        if ((keyboard != null && keyboard.anyKey.wasPressedThisFrame)
-            || (mouse != null && (mouse.delta.ReadValue().sqrMagnitude > 0.01f || mouse.leftButton.wasPressedThisFrame)))
+        UnityEngine.InputSystem.Gamepad gamepad = UnityEngine.InputSystem.Gamepad.current;
+        if ((keyboard != null && keyboard.anyKey.isPressed)
+            || (mouse != null && (mouse.delta.ReadValue().sqrMagnitude > 0.01f || mouse.leftButton.isPressed || mouse.rightButton.isPressed))
+            || (gamepad != null && GamepadActive(gamepad)))
         {
             lastInputAt = Time.unscaledTime;
         }
+    }
+
+    static bool GamepadActive(UnityEngine.InputSystem.Gamepad gamepad)
+    {
+        if (gamepad.leftStick.ReadValue().sqrMagnitude > 0.04f || gamepad.rightStick.ReadValue().sqrMagnitude > 0.04f)
+        {
+            return true;
+        }
+        foreach (UnityEngine.InputSystem.InputControl control in gamepad.allControls)
+        {
+            if (control is UnityEngine.InputSystem.Controls.ButtonControl button && button.isPressed)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Away when idle for 5 minutes. Being in menus is shown as "In menus", not as away.
@@ -501,7 +524,8 @@ public class PhoneRuntime : MonoBehaviour
         }
         Data.MySteamId = steamId;
         Data.MyName = string.IsNullOrEmpty(name) ? "Player" : name;
-        lastServerKey = GameWatcher.ServerKey;
+        lastServerKey = GameWatcher.ServerKey + "|" + GameWatcher.ServerName;
+        nextPresenceRefresh = Time.unscaledTime + 60f;
         lastStatus = MyStatus();
         lastName = Data.MyName;
         relay.Send(new JObject
