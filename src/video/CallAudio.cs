@@ -19,6 +19,12 @@ public class CallAudio : IDisposable
 
     public bool Muted;
 
+    // Listening volume, 0.25 to 4. Applied in the mix (an AudioSource tops out at 1).
+    public volatile float Volume = 1f;
+    // Slow automatic gain so a quiet caller comes up to a normal level (audio thread).
+    float autoGain = 1f;
+    float envelope;
+
     // Timings for the log, to find what stalls a call if it ever lags again.
     class Stats
     {
@@ -94,7 +100,8 @@ public class CallAudio : IDisposable
         UnityEngine.Object.DontDestroyOnLoad(audioObject);
         source = audioObject.AddComponent<AudioSource>();
         source.spatialBlend = 0;
-        source.volume = volume;
+        source.volume = 1f;
+        Volume = PhoneConfig.ClampCallVolume(volume);
         // A call is a voice in your ear, not a sound in the rink: no reverb zones, no effects.
         source.bypassReverbZones = true;
         source.bypassEffects = true;
@@ -275,7 +282,17 @@ public class CallAudio : IDisposable
             hpPrevOut2 = hp2;
             lpPrev += lpAlpha * (hp2 - lpPrev);
             lpPrev2 += lpAlpha * (lpPrev - lpPrev2);
-            float y = lpPrev2 * 1.6f;
+            // Envelope: fast attack, slow release. While someone is actually talking, the gain
+            // drifts toward a level that brings them to about 0.15, between 1x and 3x. Silence
+            // and line noise (below the floor) leave it alone, so hiss isn't pumped up.
+            float level = Mathf.Abs(lpPrev2);
+            envelope += (level > envelope ? 0.01f : 0.0002f) * (level - envelope);
+            if (envelope > 0.004f)
+            {
+                float want = Mathf.Clamp(0.15f / envelope, 1f, 3f);
+                autoGain += (want - autoGain) * 0.00005f;
+            }
+            float y = lpPrev2 * 1.6f * autoGain * Volume;
             data[i] = y / (1f + Mathf.Abs(y));
             peak = Mathf.Max(peak, Mathf.Abs(data[i]));
         }

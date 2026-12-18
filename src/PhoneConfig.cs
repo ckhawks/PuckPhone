@@ -26,6 +26,7 @@ public class PhoneConfig
     public float videoFps = 8f;
     // Where TRL emote sets and images come from.
     public string emoteBaseUrl = "https://puckstats.io";
+    // How loud the other people in a call are, 0.25 to 4 (1 = normal). Up/Down during a call.
     public float callVolume = 1f;
     // Call voice band, like a phone line. Lower the high cut or raise the low cut for more lo-fi.
     public float callLowCutHz = 250f;
@@ -55,6 +56,49 @@ public class PhoneConfig
     }
 
     public static string Directory => Path.Combine(Path.GetDirectoryName(Application.dataPath), "config", "PuckPhone");
+
+    public static readonly float[] CallVolumeSteps =
+    {
+        0.25f,
+        0.5f,
+        0.75f,
+        1f,
+        1.5f,
+        2f,
+        2.5f,
+        3f,
+        4f,
+    };
+
+    public static float ClampCallVolume(float volume)
+    {
+        return float.IsNaN(volume) ? 1f : Mathf.Clamp(volume, CallVolumeSteps[0], CallVolumeSteps[CallVolumeSteps.Length - 1]);
+    }
+
+    // The next step up or down from the current volume.
+    public static float StepCallVolume(float volume, int direction)
+    {
+        volume = ClampCallVolume(volume);
+        if (direction > 0)
+        {
+            foreach (float step in CallVolumeSteps)
+            {
+                if (step > volume + 0.001f)
+                {
+                    return step;
+                }
+            }
+            return CallVolumeSteps[CallVolumeSteps.Length - 1];
+        }
+        for (int i = CallVolumeSteps.Length - 1; i >= 0; i--)
+        {
+            if (CallVolumeSteps[i] < volume - 0.001f)
+            {
+                return CallVolumeSteps[i];
+            }
+        }
+        return CallVolumeSteps[0];
+    }
 
     public void Save()
     {

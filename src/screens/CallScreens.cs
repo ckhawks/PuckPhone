@@ -148,6 +148,8 @@ public class CallScreen : PhoneScreen
     VisualElement incomingMeter;
     VisualElement outgoingMeter;
     int shownFrame = -1;
+    Label volumeLabel;
+    float volumeFlashUntil;
 
     public CallScreen(PhoneRuntime phone) : base(phone)
     {
@@ -170,6 +172,7 @@ public class CallScreen : PhoneScreen
     {
         CallState call = Data.Call;
         tiles.Clear();
+        volumeLabel = null;
         if (picking && call.Phase == CallPhase.Active)
         {
             BuildPicker();
@@ -336,6 +339,11 @@ public class CallScreen : PhoneScreen
         else
         {
             Columns = 4;
+            volumeLabel = Ui.Label("", 11, new Color(1, 1, 1, 0.6f), FontStyle.Bold);
+            volumeLabel.style.alignSelf = Align.Center;
+            volumeLabel.style.marginBottom = 8;
+            Root.Insert(Root.IndexOf(controls), volumeLabel);
+            ShowVolume();
             // Shows the camera in use; pressing it moves to the next one.
             string flipLabel = Phone.Video == null ? "Camera" : Phone.Video.Mode.ToString();
             Button(controls, Glyph.Swap, new Color(1, 1, 1, 0.18f), flipLabel, Phone.Video != null ? Phone.FlipCamera : null);
@@ -521,6 +529,44 @@ public class CallScreen : PhoneScreen
         AddItem(cell, action, (element, on) => Ui.Border(circle, 2.5f, on ? Color.white : new Color(1, 1, 1, 0)));
     }
 
+    // Up/Down change how loud the others are. The buttons are one row, so Up/Down are free.
+    public override void Navigate(Nav direction)
+    {
+        CallPhase phase = Data.Call.Phase;
+        bool live = phase == CallPhase.Active || phase == CallPhase.Outgoing;
+        if (!picking && live && (direction == Nav.Up || direction == Nav.Down))
+        {
+            float before = Phone.Config.callVolume;
+            float after = PhoneConfig.StepCallVolume(before, direction == Nav.Up ? 1 : -1);
+            if (after != before)
+            {
+                Phone.Config.callVolume = after;
+                Phone.Config.Save();
+                Phone.Audio.Tap();
+            }
+            if (Phone.CallVoice != null)
+            {
+                Phone.CallVoice.Volume = after;
+            }
+            volumeFlashUntil = Time.unscaledTime + 1.5f;
+            ShowVolume();
+            return;
+        }
+        base.Navigate(direction);
+    }
+
+    void ShowVolume()
+    {
+        if (volumeLabel == null)
+        {
+            return;
+        }
+        int percent = Mathf.RoundToInt(PhoneConfig.ClampCallVolume(Phone.Config.callVolume) * 100f);
+        bool flash = Time.unscaledTime < volumeFlashUntil;
+        volumeLabel.text = "Volume " + percent + "%" + (flash ? "" : "  ·  Up/Down to change");
+        volumeLabel.style.color = flash ? Color.white : new Color(1, 1, 1, 0.6f);
+    }
+
     string StatusText(CallState call)
     {
         switch (call.Phase)
@@ -541,6 +587,11 @@ public class CallScreen : PhoneScreen
 
     public override void Tick()
     {
+        if (volumeLabel != null && volumeFlashUntil > 0 && Time.unscaledTime >= volumeFlashUntil)
+        {
+            volumeFlashUntil = 0;
+            ShowVolume();
+        }
         if (timer != null && Data.Call.Phase == CallPhase.Active)
         {
             timer.text = StatusText(Data.Call);
