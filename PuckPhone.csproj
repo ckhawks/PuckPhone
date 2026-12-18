@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <!-- The game build this DLL targets. The loader wants it in a B<n> folder matching the game.
+         For an older build, point LibsDir at that build's Managed DLLs: -p:PuckBuild=1572 -p:LibsDir=... -->
+    <PuckBuild Condition="'$(PuckBuild)' == ''">1692</PuckBuild>
+    <LibsDir Condition="'$(LibsDir)' == ''">libs</LibsDir>
     <TargetFramework>net4.8</TargetFramework>
     <LangVersion>10</LangVersion>
     <Nullable>disable</Nullable>
@@ -16,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Libs Include="libs\*.dll" />
+    <Libs Include="$(LibsDir)\*.dll" />
 
     <Reference Include="@(Libs)">
       <HintPath>%(Libs.FullPath)</HintPath>
@@ -42,7 +46,7 @@
     <PropertyGroup>
       <!-- b1494+ loader picks the highest B<n> folder <= the game build. Data stays at the mod root. -->
       <ModRoot>C:\Program Files (x86)\Steam\steamapps\common\Puck\Plugins\PuckPhone</ModRoot>
-      <TargetDir>$(ModRoot)\B1572</TargetDir>
+      <TargetDir>$(ModRoot)\B$(PuckBuild)</TargetDir>
     </PropertyGroup>
     <ItemGroup>
       <RingtoneFiles Include="$(ProjectDir)ringtones\**\*.*" />
