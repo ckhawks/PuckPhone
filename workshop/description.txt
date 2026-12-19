@@ -31,4 +31,4 @@ A phone for Puck, like the one in GTA. Pull it up mid-game and text or FaceTime 
 [h2]Settings[/h2]
 config/PuckPhone/config.json in your Puck folder: phone size and side, ring volume, call volume, video quality, and the camera distance for selfies.
 
-Put a .wav, .ogg or .mp3 file in Plugins/PuckPhone/ringtones/ to use your own ringtone.
+Put a .wav, .ogg or .mp3 file in config/PuckPhone/ringtones/ in your Puck folder to use your own ringtone.

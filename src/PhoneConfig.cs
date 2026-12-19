@@ -57,6 +57,9 @@ public class PhoneConfig
 
     public static string Directory => Path.Combine(Path.GetDirectoryName(Application.dataPath), "config", "PuckPhone");
 
+    // Lives under config, not the mod folder, so a Workshop update does not wipe it.
+    public static string RingtoneDirectory => Path.Combine(Directory, "ringtones");
+
     public static readonly float[] CallVolumeSteps =
     {
         0.25f,

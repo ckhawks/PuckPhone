@@ -116,7 +116,20 @@ public class PhoneAudio
 
     IEnumerator LoadCustomRingtone()
     {
-        string folder = Path.Combine(PhoneConfig.ModRoot, "ringtones");
+        string folder = PhoneConfig.RingtoneDirectory;
+        try
+        {
+            Directory.CreateDirectory(folder);
+            string readme = Path.Combine(folder, "README.txt");
+            if (!File.Exists(readme))
+            {
+                File.WriteAllText(readme, "Drop your own ringtone here as a .wav, .ogg or .mp3 file.\r\nPuckPhone uses the first file it finds (alphabetical). With no file, it plays its built-in ring.\r\n");
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"Could not create the ringtone folder: {e.Message}");
+        }
         if (!Directory.Exists(folder))
         {
             yield break;

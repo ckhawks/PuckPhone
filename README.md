@@ -37,7 +37,7 @@ The mock relay adds **Test Buddy** (`PUCK-00042`) to every new player. It texts 
 
 ## Ringtone
 
-Put a `.wav`, `.ogg` or `.mp3` in `Puck/Plugins/PuckPhone/ringtones/`. Without one, the built-in ring (synthesized in code) plays.
+Put a `.wav`, `.ogg` or `.mp3` in `Puck/config/PuckPhone/ringtones/` (created on first run). Without one, the built-in ring (synthesized in code) plays.
 
 ## Layout
 
