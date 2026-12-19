@@ -353,6 +353,17 @@ wss.on("connection", ws => {
         send(ws, { type: "reported", steamId: them });
         break;
       }
+      case "feedback": {
+        const kind = message.kind === "bug" || message.kind === "idea" ? message.kind : null;
+        const body = String(message.body || "").trim().slice(0, 1000);
+        if (!kind || !body) break;
+        db.feedback ??= [];
+        db.feedback.push({ from: me, kind, body, build: String(message.build || ""), server: String(message.server || ""), at: Date.now() });
+        save();
+        console.log(`FEEDBACK (${kind}) from ${user.name}: ${body}`);
+        send(ws, { type: "feedback_sent", id: String(db.feedback.length) });
+        break;
+      }
 
       case "respond_request": {
         const from = String(message.steamId || "");

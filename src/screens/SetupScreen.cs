@@ -177,6 +177,7 @@ public class SettingsScreen : PhoneScreen
         ListRow(null, "Change area", "Keep your digits, switch your letters", "", () => View.Push(new SetupScreen(Phone, true)));
         ListRow(null, "Blocked", Data.Blocked.Count == 0 ? "No one" : Data.Blocked.Count + " blocked", "", () => View.Push(new BlockedScreen(Phone)), "blocked");
         ListRow(null, "Ringtone", "Drop a .wav, .ogg or .mp3 in config/PuckPhone/ringtones", "", () => Phone.Audio.StartRingingPreview());
+        ListRow(Icons.Make(Glyph.Chat, 20, Ui.Blue), "Send feedback", "Report a bug or suggest a feature", "", () => View.Push(new FeedbackScreen(Phone)), "feedback");
         ListRow(null, "Relay", Data.Connected ? "Connected" : "Not connected", "", null);
         ListRow(null, "About", Plugin.OsVersion, "", null);
     }
@@ -235,5 +236,34 @@ public class SettingsScreen : PhoneScreen
     {
         Phone.Audio.StopRinging();
         return false;
+    }
+}
+
+// Bug reports and feature ideas, typed on the phone and sent through the relay.
+public class FeedbackScreen : PhoneScreen
+{
+    public FeedbackScreen(PhoneRuntime phone) : base(phone)
+    {
+    }
+
+    protected override void Build()
+    {
+        Header("Feedback");
+        Label note = Ui.Wrapped(Ui.Label("Goes to the PuckPhone developer along with your build number and server, so bugs are easier to track down.", 12, Ui.Muted));
+        note.style.marginLeft = 18;
+        note.style.marginRight = 18;
+        note.style.marginBottom = 6;
+        Root.Add(note);
+        ErrorLine();
+
+        List();
+        ListRow(Icons.Make(Glyph.Cross, 20, Ui.Red), "Report a bug", "What happened, and what you expected", "", () =>
+        {
+            View.BeginTyping("What went wrong?", typed => Phone.SendFeedback("bug", typed));
+        }, "bug");
+        ListRow(Icons.Make(Glyph.Plus, 20, Ui.Green), "Suggest a feature", "An app, a setting, anything", "", () =>
+        {
+            View.BeginTyping("What should the phone do?", typed => Phone.SendFeedback("idea", typed));
+        }, "idea");
     }
 }

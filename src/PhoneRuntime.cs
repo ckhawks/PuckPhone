@@ -685,6 +685,24 @@ public class PhoneRuntime : MonoBehaviour
         SendOrComplain(new JObject { ["type"] = "unblock", ["steamId"] = steamId });
     }
 
+    // Bug reports and feature ideas for the PuckPhone developer. kind is "bug" or "idea".
+    public void SendFeedback(string kind, string body)
+    {
+        body = body?.Trim() ?? "";
+        if (body == "")
+        {
+            return;
+        }
+        SendOrComplain(new JObject
+        {
+            ["type"] = "feedback",
+            ["kind"] = kind,
+            ["body"] = body,
+            ["build"] = BuildInfo.BUILD.ToString(),
+            ["server"] = Ui.PlainText(GameWatcher.ServerName),
+        });
+    }
+
     public void Report(string steamId, string reason)
     {
         SendOrComplain(new JObject { ["type"] = "report", ["steamId"] = steamId, ["reason"] = reason });
@@ -832,6 +850,9 @@ public class PhoneRuntime : MonoBehaviour
                 break;
             case "reported":
                 View.Notify("Report sent", "Thanks. puckstats staff will look at it.");
+                break;
+            case "feedback_sent":
+                View.Notify("Feedback sent", "Thanks! It went straight to the PuckPhone developer.");
                 break;
             case "request_removed":
                 Data.OutgoingRequests.Remove(Json.Str(message, "steamId"));
