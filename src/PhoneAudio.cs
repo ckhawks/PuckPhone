@@ -26,6 +26,12 @@ public class PhoneAudio
     // The built-in ring, used for other players' phones in the rink (custom files stay local).
     public AudioClip DefaultRing { get; private set; }
 
+    public void SetVolume(float volume)
+    {
+        ringSource.volume = volume;
+        uiSource.volume = volume * 0.5f;
+    }
+
     public PhoneAudio(MonoBehaviour host, float volume)
     {
         ringSource = host.gameObject.AddComponent<AudioSource>();

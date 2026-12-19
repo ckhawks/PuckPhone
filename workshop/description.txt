@@ -1,5 +1,5 @@
 [h1]PuckPhone[/h1]
-A phone for Puck, like the one in GTA. Pull it up mid-game and text or FaceTime players on any other server. You can keep skating while you use it.
+A phone for Puck. Pull it up mid-game to text and video call players on any other server. You can keep skating while you use it.
 
 [h2]Controls[/h2]
 [list]
@@ -12,26 +12,21 @@ A phone for Puck, like the one in GTA. Pull it up mid-game and text or FaceTime 
 
 [h2]What's on it[/h2]
 [list]
-[*][b]Phone number[/b]: pick an area tag (a puckstats community acronym or a region) and get a number like TRL-48217. It is not a real phone number.
+[*][b]Phone number[/b]: pick an area tag (a puckstats community acronym or a region) and get a number like TRL-48217.
 [*][b]Messages[/b]: texts with replies that fit the moment, TRL emotes, and stories (photo posts your contacts can watch).
-[*][b]FaceTime[/b]: video calls with selfie, forward and stick cams. Calls carry voice and a quiet bit of the sound from the caller's rink. Group calls hold up to 4. Up/Down changes how loud the other person is.
+[*][b]Video calls[/b]: selfie, forward and stick cams. Group calls hold up to 4.
 [*][b]Contacts[/b]: friend requests, online/away/busy status, and the server each contact is on, with a button to join them. Add anyone on your server who has the mod.
 [*][b]Camera[/b]: take photos with zoom and filters.
 [*][b]Games[/b]: Chess against a friend or the computer, Lane Dash with a friends leaderboard, Zam Snake and Zam Tycoon.
 [*][b]Chat[/b] (global), [b]Memes[/b], [b]Linemate[/b] (find a linemate), [b]Bank[/b] (your T$ balance), [b]Piano[/b], and [b]amazin[/b] for browsing Workshop skin packs.
-[*]Pick your phone's color and shape in Settings.
+[*]Settings for the phone's look, size and side, ring and call volume.
 [*]Players who also have the mod see your phone in your hand, hear it ring, and see you typing.
 [/list]
 
 [h2]Privacy and safety[/h2]
 [list]
-[*]Texts, calls and chat go through the puckstats relay at puckstats.io. You sign in with your Steam account and no password is involved.
-[*]During a call, the people you call hear your microphone and a quiet copy of your game's sound. That includes voice chat from players near you. You can turn the game sound off with [b]rinkAudio: false[/b] in config/PuckPhone/config.json. Muting your mic also stops it.
+[*]Texts and calls go through the puckstats relay and you sign in with Steam.
 [*]You can block, report and remove contacts. Do Not Disturb silences calls and texts.
-[*]Global chat is filtered and kept for 30 days.
 [/list]
 
-[h2]Settings[/h2]
-config/PuckPhone/config.json in your Puck folder: phone size and side, ring volume, call volume, video quality, and the camera distance for selfies.
-
-Put a .wav, .ogg or .mp3 file in config/PuckPhone/ringtones/ in your Puck folder to use your own ringtone.
+Custom ringtone: put a .wav, .ogg or .mp3 in config/PuckPhone/ringtones/ in your Puck folder.

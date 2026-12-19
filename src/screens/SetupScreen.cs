@@ -135,11 +135,100 @@ public class SettingsScreen : PhoneScreen
         ListRow(Icons.Make(Glyph.Smile, 20, Ui.Amber), "Status", myStatus != "" ? myStatus : "Set a line your contacts see", "", () => View.Push(new StatusScreen(Phone)), "status");
         ListRow(Icons.Make(Glyph.Moon, 20, Ui.Purple), "Do Not Disturb", dnd ? "On: calls don't ring, texts are silent" : "Off", dnd ? "On" : "Off", () => Phone.ToggleDoNotDisturb(), "dnd");
         ListRow(AppearanceScreen.Swatch(Theme.Current, 26), "Appearance", Theme.Current.Name + "  ·  " + PhoneShape.Current.Name, "", () => View.Push(new AppearanceScreen(Phone)), "appearance");
+        PhoneConfig config = Phone.Config;
+        int size = Nearest(PhoneSizes, config.phoneScale);
+        ListRow(null, "Phone size", "How much of the screen the phone takes", PhoneSizeNames[size], () =>
+        {
+            config.phoneScale = PhoneSizes[(size + 1) % PhoneSizes.Length];
+            Changed();
+        }, "size");
+        ListRow(null, "Phone side", "Which side of the screen it sits on", config.leftSide ? "Left" : "Right", () =>
+        {
+            config.leftSide = !config.leftSide;
+            Changed();
+        }, "side");
+        int ring = Nearest(RingVolumes, config.ringVolume);
+        ListRow(null, "Ring volume", "Ringing and phone sounds", Percent(RingVolumes[ring]), () =>
+        {
+            config.ringVolume = RingVolumes[(ring + 1) % RingVolumes.Length];
+            Phone.Audio.SetVolume(config.ringVolume);
+            Changed();
+            Phone.Audio.Tap();
+        }, "ring");
+        int call = Nearest(PhoneConfig.CallVolumeSteps, PhoneConfig.ClampCallVolume(config.callVolume));
+        ListRow(null, "Call volume", "How loud people are on calls (Up/Down during a call)", Percent(PhoneConfig.CallVolumeSteps[call]), () =>
+        {
+            config.callVolume = PhoneConfig.CallVolumeSteps[(call + 1) % PhoneConfig.CallVolumeSteps.Length];
+            if (Phone.CallVoice != null)
+            {
+                Phone.CallVoice.Volume = config.callVolume;
+            }
+            Changed();
+        }, "callvolume");
+        ListRow(null, "Game sound in calls", "Send a quiet bit of your rink's sound", config.rinkAudio ? "On" : "Off", () =>
+        {
+            config.rinkAudio = !config.rinkAudio;
+            if (Phone.RinkSound != null)
+            {
+                Phone.RinkSound.Sending = config.rinkAudio;
+            }
+            Changed();
+        }, "rinkaudio");
         ListRow(null, "Change area", "Keep your digits, switch your letters", "", () => View.Push(new SetupScreen(Phone, true)));
         ListRow(null, "Blocked", Data.Blocked.Count == 0 ? "No one" : Data.Blocked.Count + " blocked", "", () => View.Push(new BlockedScreen(Phone)), "blocked");
         ListRow(null, "Ringtone", "Drop a .wav, .ogg or .mp3 in config/PuckPhone/ringtones", "", () => Phone.Audio.StartRingingPreview());
         ListRow(null, "Relay", Data.Connected ? "Connected" : "Not connected", "", null);
         ListRow(null, "About", Plugin.OsVersion, "", null);
+    }
+
+    static readonly float[] PhoneSizes =
+    {
+        0.32f,
+        0.42f,
+        0.52f,
+        0.62f,
+    };
+
+    static readonly string[] PhoneSizeNames =
+    {
+        "Small",
+        "Medium",
+        "Large",
+        "Huge",
+    };
+
+    static readonly float[] RingVolumes =
+    {
+        0f,
+        0.2f,
+        0.4f,
+        0.6f,
+        0.8f,
+        1f,
+    };
+
+    static int Nearest(float[] steps, float value)
+    {
+        int best = 0;
+        for (int i = 1; i < steps.Length; i++)
+        {
+            if (Mathf.Abs(steps[i] - value) < Mathf.Abs(steps[best] - value))
+            {
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    static string Percent(float value)
+    {
+        return value <= 0f ? "Off" : Mathf.RoundToInt(value * 100f) + "%";
+    }
+
+    void Changed()
+    {
+        Phone.Config.Save();
+        Data.Touch();
     }
 
     public override bool OnBack()
