@@ -24,13 +24,13 @@ public class CameraScreen : PhoneScreen
     static readonly string[] ModeNames =
     {
         "SELFIE",
-        "REAR",
+        "FORWARD",
         "HELMET",
         "STICK",
     };
 
     // Kept for the session, so the app reopens the way it was left.
-    static PhoneCameraMode mode = PhoneCameraMode.Rear;
+    static PhoneCameraMode mode = PhoneCameraMode.Forward;
     static float zoomTarget = 1f;
     static PhotoFilter filter = PhotoFilter.None;
     // Only one viewfinder exists at a time, whichever screen made it.

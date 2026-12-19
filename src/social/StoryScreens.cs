@@ -453,7 +453,7 @@ public class StoryCameraScreen : PhoneScreen
         topShade.style.height = 110;
         topShade.style.backgroundImage = Textures.Vertical(new Color(0, 0, 0, 0.55f), new Color(0, 0, 0, 0));
         feed.Add(topShade);
-        Label title = Ui.Label(still == null ? (Camera.Selfie ? "Selfie" : "Rear camera") : "New story", 15, Color.white, FontStyle.Bold);
+        Label title = Ui.Label(still == null ? (Camera.Selfie ? "Selfie" : "Forward camera") : "New story", 15, Color.white, FontStyle.Bold);
         Ui.Abs(title, top: 48, left: 0, right: 0);
         title.style.unityTextAlign = TextAnchor.MiddleCenter;
         feed.Add(title);

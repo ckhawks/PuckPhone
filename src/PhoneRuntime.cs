@@ -374,7 +374,7 @@ public class PhoneRuntime : MonoBehaviour
     {
         if (Video != null)
         {
-            // Selfie -> Rear -> Helmet -> Stick -> Selfie.
+            // Selfie -> Forward -> Helmet -> Stick -> Selfie.
             Video.Mode = (PhoneCameraMode)(((int)Video.Mode + 1) % 4);
             Data.Touch();
         }

@@ -12,7 +12,7 @@ namespace PuckPhone;
 public enum PhoneCameraMode
 {
     Selfie,
-    Rear,
+    Forward,
     Helmet,
     Stick,
 }
@@ -211,12 +211,12 @@ public class VideoCapture : IDisposable
             hider = body.MeshRendererHider;
             wasEnabled = ShowBody(hider);
         }
-        else if (Mode == PhoneCameraMode.Stick && PlaceStick(gameCamera.transform))
+        else if (Mode == PhoneCameraMode.Stick && PlaceStick(body))
         {
             hider = body != null ? body.MeshRendererHider : null;
             wasEnabled = ShowBody(hider);
         }
-        else if (Mode == PhoneCameraMode.Rear && body != null && PlaceRear(body, gameCamera.transform))
+        else if (Mode == PhoneCameraMode.Forward && body != null && PlaceForward(body, gameCamera.transform))
         {
         }
         else
@@ -304,25 +304,57 @@ public class VideoCapture : IDisposable
         return was;
     }
 
-    // An action cam on top of the helmet: a bit above and ahead of the head, wide angle,
-    // looking where you look.
+    // An action cam strapped to the top front of the helmet, wide angle, looking where you
+    // look. Placed from the head's mesh bounds (helmet included), so it sits on the shell and
+    // moves with the head instead of floating inside it.
+    PlayerHead helmetHead;
+    Renderer[] helmetRenderers;
+
     bool PlaceHelmet(PlayerBody body, Transform gameCamera)
     {
-        Transform head = body.PlayerMesh != null && body.PlayerMesh.PlayerHead != null ? body.PlayerMesh.PlayerHead.transform : null;
+        PlayerHead head = body.PlayerMesh != null ? body.PlayerMesh.PlayerHead : null;
         if (head == null)
         {
             return false;
         }
-        Vector3 forward = Vector3.ProjectOnPlane(gameCamera.forward, Vector3.up).normalized;
-        Vector3 position = head.position + Vector3.up * 0.32f + forward * 0.06f;
-        cameraObject.transform.SetPositionAndRotation(position, Quaternion.LookRotation(gameCamera.forward, Vector3.up));
+        if (head != helmetHead || helmetRenderers == null)
+        {
+            helmetHead = head;
+            helmetRenderers = head.GetComponentsInChildren<Renderer>(true);
+        }
+        Bounds bounds = new Bounds(head.transform.position, Vector3.zero);
+        bool any = false;
+        foreach (Renderer renderer in helmetRenderers)
+        {
+            if (renderer == null || !renderer.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+            if (any)
+            {
+                bounds.Encapsulate(renderer.bounds);
+            }
+            else
+            {
+                bounds = renderer.bounds;
+                any = true;
+            }
+        }
+        Vector3 forward = Vector3.ProjectOnPlane(gameCamera.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.0001f)
+        {
+            forward = Vector3.ProjectOnPlane(body.transform.forward, Vector3.up);
+        }
+        forward.Normalize();
+        float radius = Mathf.Max(bounds.extents.x, bounds.extents.z);
+        Vector3 position = bounds.center + Vector3.up * (bounds.extents.y + 0.03f) + forward * radius * 0.35f;
+        Smooth(position, Quaternion.LookRotation(gameCamera.forward, Vector3.up), 30f);
         camera.fieldOfView = 100f;
         return true;
     }
 
-    // On the stick blade, looking out along the shaft toward the puck.
-    // The stick swings and shakes with physics, so the stick cam follows it smoothly: just above
-    // the blade, looking ahead the way you are facing, not along the spinning shaft.
+    // A selfie cam taped to the stick blade, looking back up at your body.
+    // The stick swings and shakes with physics, so the camera follows it smoothly.
     Vector3 smoothedPosition;
     Quaternion smoothedRotation = Quaternion.identity;
     bool smoothedValid;
@@ -349,29 +381,31 @@ public class VideoCapture : IDisposable
         cameraObject.transform.SetPositionAndRotation(smoothedPosition, smoothedRotation);
     }
 
-    bool PlaceStick(Transform gameCamera)
+    bool PlaceStick(PlayerBody body)
     {
         Player local = PlayerRegistry.LocalPlayer;
         Stick stick = local != null ? local.Stick : null;
-        if (stick == null)
+        if (stick == null || body == null)
         {
             return false;
         }
-        Vector3 forward = Vector3.ProjectOnPlane(gameCamera.forward, Vector3.up);
-        if (forward.sqrMagnitude < 0.0001f)
+        Transform head = body.PlayerMesh != null && body.PlayerMesh.PlayerHead != null ? body.PlayerMesh.PlayerHead.transform : body.transform;
+        // Aim at the chest: two thirds of the way from the hips to the head.
+        Vector3 target = Vector3.Lerp(body.transform.position, head.position, 0.65f);
+        Vector3 position = stick.BladeHandlePosition + Vector3.up * 0.1f;
+        Vector3 look = target - position;
+        if (look.sqrMagnitude < 0.0001f)
         {
-            forward = Vector3.forward;
+            return false;
         }
-        forward.Normalize();
-        Vector3 position = stick.BladeHandlePosition + Vector3.up * 0.14f - forward * 0.05f;
-        Smooth(position, Quaternion.LookRotation(forward + Vector3.down * 0.08f, Vector3.up), 10f);
-        camera.fieldOfView = 80f;
+        Smooth(position, Quaternion.LookRotation(look, Vector3.up), 12f);
+        camera.fieldOfView = 75f;
         return true;
     }
 
-    // A phone held up in front of the chest, pointing where you look: lower and steadier than
+    // Forward: a phone held up in front of the chest, pointing where you look: lower and steadier than
     // your eyes, so it reads as a phone camera rather than a copy of your screen.
-    bool PlaceRear(PlayerBody body, Transform gameCamera)
+    bool PlaceForward(PlayerBody body, Transform gameCamera)
     {
         Transform head = body.PlayerMesh != null && body.PlayerMesh.PlayerHead != null ? body.PlayerMesh.PlayerHead.transform : null;
         if (head == null)
