@@ -289,7 +289,7 @@ public class CallScreen : PhoneScreen
         timer = Ui.Label(StatusText(call), 15, new Color(1, 1, 1, 0.85f));
         timer.style.marginTop = 2;
         info.Add(timer);
-        string sub = group ? (others.Count + 1) + " people" : contact.Number + (contact.Online && contact.ServerName != "" ? "  ·  " + contact.ServerName : "");
+        string sub = group ? (others.Count + 1) + " people" : contact.Number + (contact.Online && contact.ServerName != "" ? "  ·  " + Ui.PlainText(contact.ServerName) : "");
         Label where = Ui.Label(sub, 10, new Color(1, 1, 1, 0.6f));
         where.style.marginTop = 2;
         info.Add(where);

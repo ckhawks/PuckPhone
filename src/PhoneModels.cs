@@ -36,7 +36,7 @@ public class Contact
     {
         if (Online)
         {
-            string where = ServerName != "" ? "On " + ServerName : "In menus";
+            string where = ServerName != "" ? "On " + Ui.PlainText(ServerName) : "In menus";
             if (DoNotDisturb)
             {
                 return "Do Not Disturb · " + where;

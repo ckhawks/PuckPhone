@@ -1,4 +1,5 @@
 using System;
+using System.Text.RegularExpressions;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -93,6 +94,15 @@ public static class Ui
                 }
             }
         });
+    }
+
+    static readonly Regex RichTextTag = new Regex(@"</?(?:[a-zA-Z][a-zA-Z-]*(?:\s*=[^<>]*)?|#[0-9a-fA-F]{3,8})>", RegexOptions.Compiled);
+
+    // Server names carry the game's rich text tags (<color=...>, <b>, <size=...>). Drop the tags
+    // and keep the words, so they read cleanly in the phone's own style.
+    public static string PlainText(string text)
+    {
+        return string.IsNullOrEmpty(text) ? "" : RichTextTag.Replace(text, "").Trim();
     }
 
     public static Label Label(string text, float size, Color color, FontStyle weight = FontStyle.Normal)
