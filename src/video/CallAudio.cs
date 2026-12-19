@@ -21,6 +21,8 @@ public class CallAudio : IDisposable
 
     // Listening volume, 0.25 to 4. Applied in the mix (an AudioSource tops out at 1).
     public volatile float Volume = 1f;
+    // Loudness at 100% call volume (what used to be 350%).
+    const float BaseGain = 1.6f * 3.5f;
     // Slow automatic gain so a quiet caller comes up to a normal level (audio thread).
     float autoGain = 1f;
     float envelope;
@@ -292,7 +294,7 @@ public class CallAudio : IDisposable
                 float want = Mathf.Clamp(0.15f / envelope, 1f, 3f);
                 autoGain += (want - autoGain) * 0.00005f;
             }
-            float y = lpPrev2 * 1.6f * autoGain * Volume;
+            float y = lpPrev2 * BaseGain * autoGain * Volume;
             data[i] = y / (1f + Mathf.Abs(y));
             peak = Mathf.Max(peak, Mathf.Abs(data[i]));
         }

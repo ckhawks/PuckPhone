@@ -26,7 +26,7 @@ public class PhoneConfig
     public float videoFps = 8f;
     // Where TRL emote sets and images come from.
     public string emoteBaseUrl = "https://puckstats.io";
-    // How loud the other people in a call are, 0.25 to 4 (1 = normal). Up/Down during a call.
+    // How loud the other people in a call are, 0.1 to 2 (1 = normal). Up/Down during a call.
     public float callVolume = 1f;
     // Call voice band, like a phone line. Lower the high cut or raise the low cut for more lo-fi.
     public float callLowCutHz = 250f;
@@ -62,15 +62,14 @@ public class PhoneConfig
 
     public static readonly float[] CallVolumeSteps =
     {
+        0.1f,
         0.25f,
         0.5f,
         0.75f,
         1f,
+        1.25f,
         1.5f,
         2f,
-        2.5f,
-        3f,
-        4f,
     };
 
     public static float ClampCallVolume(float volume)
