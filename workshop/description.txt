@@ -14,7 +14,7 @@ A phone for Puck, like the one in GTA. Pull it up mid-game and text or FaceTime 
 [list]
 [*][b]Phone number[/b]: pick an area tag (a puckstats community acronym or a region) and get a number like TRL-48217. It is not a real phone number.
 [*][b]Messages[/b]: texts with replies that fit the moment, plus TRL emotes.
-[*][b]FaceTime[/b]: video calls with selfie, rear, helmet and stick cams. Calls carry voice and a quiet bit of the sound from the caller's rink. Group calls hold up to 4.
+[*][b]FaceTime[/b]: video calls with selfie, forward and stick cams. Calls carry voice and a quiet bit of the sound from the caller's rink. Group calls hold up to 4.
 [*][b]Contacts[/b]: friend requests, online/away/busy status, and the server each contact is on, with a button to join them.
 [*][b]Global chat[/b], [b]Memes[/b], [b]Bank[/b] (your T$ balance), [b]Piano[/b] and [b]Lane Dash[/b] with a friends leaderboard.
 [*]Players who also have the mod see your phone in your hand, hear it ring, and see you typing.
