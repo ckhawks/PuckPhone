@@ -7,7 +7,7 @@ using UnityEngine.UIElements;
 namespace PuckPhone;
 
 // "amazin", a shopping app parody for browsing Workshop reskin packs. Read-only: the listings,
-// stars and counts come from puckstats, the prices are made up, and nothing can be bought.
+// stars and counts come from puckstats, every pack is free, and Buy Now opens its Workshop page.
 public static class ShopUi
 {
     public static readonly Color Navy = Ui.Hex("#131921");

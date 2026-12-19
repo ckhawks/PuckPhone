@@ -7,7 +7,7 @@ namespace PuckPhone;
 
 // The Camera app: a live viewfinder from the same camera rig as FaceTime video, zoom, a
 // shutter that saves to the photos folder, and the last photo in the corner.
-// Left/Right move along the bottom: the photos thumbnail, the four camera modes, the filter
+// Left/Right move along the bottom: the photos thumbnail, the camera modes, the filter
 // button. Up/Down zoom (hold for a smooth zoom). Enter takes the picture.
 public class CameraScreen : PhoneScreen
 {
