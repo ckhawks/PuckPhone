@@ -17,7 +17,7 @@ A phone for Puck, like the one in GTA. Pull it up mid-game and text or FaceTime 
 [*][b]FaceTime[/b]: video calls with selfie, forward and stick cams. Calls carry voice and a quiet bit of the sound from the caller's rink. Group calls hold up to 4. Up/Down changes how loud the other person is.
 [*][b]Contacts[/b]: friend requests, online/away/busy status, and the server each contact is on, with a button to join them. Add anyone on your server who has the mod.
 [*][b]Camera[/b]: take photos with zoom and filters.
-[*][b]Games[/b]: Chess against a friend or the computer, Lane Dash, Zam Snake and Zam Tycoon, with friends leaderboards.
+[*][b]Games[/b]: Chess against a friend or the computer, Lane Dash with a friends leaderboard, Zam Snake and Zam Tycoon.
 [*][b]Chat[/b] (global), [b]Memes[/b], [b]Linemate[/b] (find a linemate), [b]Bank[/b] (your T$ balance), [b]Piano[/b], and [b]amazin[/b] for browsing Workshop skin packs.
 [*]Pick your phone's color and shape in Settings.
 [*]Players who also have the mod see your phone in your hand, hear it ring, and see you typing.
