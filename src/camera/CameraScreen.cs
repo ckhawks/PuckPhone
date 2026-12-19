@@ -25,7 +25,6 @@ public class CameraScreen : PhoneScreen
     {
         "SELFIE",
         "FORWARD",
-        "HELMET",
         "STICK",
     };
 
@@ -36,10 +35,10 @@ public class CameraScreen : PhoneScreen
     // Only one viewfinder exists at a time, whichever screen made it.
     static VideoCapture activePreview;
 
-    // Bottom row focus: 0 photos, 1..4 the modes, 5 filters.
+    // Bottom row focus: 0 photos, then one per offered mode, then filters.
     const int FOCUS_PHOTOS = 0;
-    const int FOCUS_FILTER = 5;
-    int focus = 1 + (int)mode;
+    static readonly int FOCUS_FILTER = 1 + VideoCapture.Offered.Length;
+    int focus = 1 + Math.Max(0, Array.IndexOf(VideoCapture.Offered, mode));
 
     VideoCapture capture;
     float zoom = zoomTarget;
@@ -61,7 +60,7 @@ public class CameraScreen : PhoneScreen
     Label savingLabel;
     Label hint;
     Label unavailable;
-    readonly Label[] modeLabels = new Label[4];
+    readonly Label[] modeLabels = new Label[VideoCapture.Offered.Length];
     readonly VisualElement[] zoomStops = new VisualElement[3];
     readonly Label[] zoomLabels = new Label[3];
 
@@ -241,9 +240,9 @@ public class CameraScreen : PhoneScreen
                     return;
                 }
                 focus = next;
-                if (focus >= 1 && focus <= 4)
+                if (focus >= 1 && focus < FOCUS_FILTER)
                 {
-                    mode = (PhoneCameraMode)(focus - 1);
+                    mode = VideoCapture.Offered[focus - 1];
                 }
                 Phone.Audio.Tap();
                 ShowFocus();
@@ -474,7 +473,7 @@ public class CameraScreen : PhoneScreen
     {
         for (int i = 0; i < modeLabels.Length; i++)
         {
-            modeLabels[i].style.color = i == (int)mode ? Yellow : new Color(1, 1, 1, focus == i + 1 ? 1f : 0.75f);
+            modeLabels[i].style.color = VideoCapture.Offered[i] == mode ? Yellow : new Color(1, 1, 1, focus == i + 1 ? 1f : 0.75f);
         }
         bool onMode = focus >= 1 && focus <= 4;
         shutter.style.opacity = onMode ? 1f : 0.45f;

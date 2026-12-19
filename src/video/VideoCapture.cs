@@ -13,6 +13,7 @@ public enum PhoneCameraMode
 {
     Selfie,
     Forward,
+    // Retired: Forward took its wide angle. Kept so the wire values of the others don't change.
     Helmet,
     Stick,
 }
@@ -29,6 +30,14 @@ public class VideoCapture : IDisposable
     public const byte FRAME_KIND_VIDEO = 1;
 
     public PhoneCameraMode Mode = PhoneCameraMode.Selfie;
+
+    // The cameras the phone offers, in switching order.
+    public static readonly PhoneCameraMode[] Offered =
+    {
+        PhoneCameraMode.Selfie,
+        PhoneCameraMode.Forward,
+        PhoneCameraMode.Stick,
+    };
     // Lens zoom on top of each mode's own field of view; below 1 is wide angle.
     public float Zoom = 1f;
     // 0..1 voice level of the local player, to animate the head while talking.
@@ -205,12 +214,6 @@ public class VideoCapture : IDisposable
                 }
             }
         }
-        else if (Mode == PhoneCameraMode.Helmet && body != null && PlaceHelmet(body, gameCamera.transform))
-        {
-            // The helmet and shoulders are part of the shot, so show the body.
-            hider = body.MeshRendererHider;
-            wasEnabled = ShowBody(hider);
-        }
         else if (Mode == PhoneCameraMode.Stick && PlaceStick(body))
         {
             hider = body != null ? body.MeshRendererHider : null;
@@ -304,55 +307,6 @@ public class VideoCapture : IDisposable
         return was;
     }
 
-    // An action cam strapped to the top front of the helmet, wide angle, looking where you
-    // look. Placed from the head's mesh bounds (helmet included), so it sits on the shell and
-    // moves with the head instead of floating inside it.
-    PlayerHead helmetHead;
-    Renderer[] helmetRenderers;
-
-    bool PlaceHelmet(PlayerBody body, Transform gameCamera)
-    {
-        PlayerHead head = body.PlayerMesh != null ? body.PlayerMesh.PlayerHead : null;
-        if (head == null)
-        {
-            return false;
-        }
-        if (head != helmetHead || helmetRenderers == null)
-        {
-            helmetHead = head;
-            helmetRenderers = head.GetComponentsInChildren<Renderer>(true);
-        }
-        Bounds bounds = new Bounds(head.transform.position, Vector3.zero);
-        bool any = false;
-        foreach (Renderer renderer in helmetRenderers)
-        {
-            if (renderer == null || !renderer.gameObject.activeInHierarchy)
-            {
-                continue;
-            }
-            if (any)
-            {
-                bounds.Encapsulate(renderer.bounds);
-            }
-            else
-            {
-                bounds = renderer.bounds;
-                any = true;
-            }
-        }
-        Vector3 forward = Vector3.ProjectOnPlane(gameCamera.forward, Vector3.up);
-        if (forward.sqrMagnitude < 0.0001f)
-        {
-            forward = Vector3.ProjectOnPlane(body.transform.forward, Vector3.up);
-        }
-        forward.Normalize();
-        float radius = Mathf.Max(bounds.extents.x, bounds.extents.z);
-        Vector3 position = bounds.center + Vector3.up * (bounds.extents.y + 0.03f) + forward * radius * 0.35f;
-        Smooth(position, Quaternion.LookRotation(gameCamera.forward, Vector3.up), 30f);
-        camera.fieldOfView = 100f;
-        return true;
-    }
-
     // A selfie cam taped to the stick blade, looking back up at your body.
     // The stick swings and shakes with physics, so the camera follows it smoothly.
     Vector3 smoothedPosition;
@@ -416,7 +370,7 @@ public class VideoCapture : IDisposable
         Vector3 flat = Vector3.ProjectOnPlane(look, Vector3.up).normalized;
         Vector3 position = head.position - Vector3.up * 0.3f + flat * 0.35f;
         Smooth(position, Quaternion.LookRotation(look, Vector3.up), 14f);
-        camera.fieldOfView = 90f;
+        camera.fieldOfView = 100f;
         return true;
     }
 
