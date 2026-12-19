@@ -396,7 +396,7 @@ public class CameraScreen : PhoneScreen
         if (holdDirection != 0)
         {
             Keyboard keyboard = Keyboard.current;
-            bool held = keyboard != null && (holdDirection > 0 ? keyboard.upArrowKey.isPressed : keyboard.downArrowKey.isPressed);
+            bool held = keyboard != null && PhoneInput.Held(keyboard, holdDirection > 0 ? PhoneAction.Up : PhoneAction.Down);
             if (!held)
             {
                 holdDirection = 0;

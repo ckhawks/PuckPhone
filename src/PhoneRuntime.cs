@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Newtonsoft.Json.Linq;
 using Steamworks;
 using UnityEngine;
@@ -48,6 +49,8 @@ public class PhoneRuntime : MonoBehaviour
     {
         Instance = this;
         Config = PhoneConfig.Load();
+        Config.keys ??= new PhoneKeyBindings();
+        PhoneInput.Bindings = Config.keys;
         Data = new PhoneData();
         Audio = new PhoneAudio(this, Config.ringVolume);
         Audio.Silent = Config.doNotDisturb;
@@ -65,18 +68,13 @@ public class PhoneRuntime : MonoBehaviour
         LogKeyConflicts();
     }
 
-    // The phone reads arrows, Enter and Backspace directly. Report any game action bound to them.
-    static void LogKeyConflicts()
+    // The phone reads its keys directly. Report any game action bound to them.
+    public static void LogKeyConflicts()
     {
-        string[] keys =
-        {
-            "/upArrow",
-            "/downArrow",
-            "/leftArrow",
-            "/rightArrow",
-            "/enter",
-            "/backspace",
-        };
+        string[] keys = PhoneInput.All
+            .Select(action => "/" + PhoneInput.PathName(PhoneInput.Get(action)))
+            .Distinct()
+            .ToArray();
         try
         {
             foreach (UnityEngine.InputSystem.InputAction action in UnityEngine.InputSystem.InputSystem.actions)

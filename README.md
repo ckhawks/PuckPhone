@@ -12,6 +12,8 @@ A GTA-style phone for Puck. Pull it up mid-game with the Up arrow, text and Face
 | Backspace | | Back (closes from home) |
 | Esc | | Cancel typing |
 
+These are the defaults. Settings > Controls rebinds Open, the four directions, Select and Back (stored under `keys` in config.json); typing always uses Enter, Backspace and Esc.
+
 Skating and the stick keep working while the phone is up. Typing a message takes the keyboard until you press Enter or Esc.
 
 ## Numbers

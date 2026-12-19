@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Controls;
 using UnityEngine.UIElements;
 
 namespace PuckPhone;
@@ -19,7 +20,7 @@ public class PhoneView : IDisposable
     public float ScreenHeight => PhoneShape.Current.InnerHeight;
 
     // Typing, or an app that wants the whole keyboard (the piano): game input is blocked.
-    public static bool IsTyping => instance != null && (instance.typing || instance.CapturesKeyboard);
+    public static bool IsTyping => instance != null && (instance.typing || instance.CapturesKeyboard || instance.keyCapture != null);
 
     // True while the visible screen takes letter keys for itself.
     bool CapturesKeyboard => isOpen && Visible is IKeyboardApp && phone.Data.Call.Phase == CallPhase.None;
@@ -50,6 +51,7 @@ public class PhoneView : IDisposable
     float bannerSlide = 1f;
     readonly Label toastTitle;
     readonly Label toastBody;
+    readonly Label toastHint;
     readonly List<PhoneScreen> stack = new List<PhoneScreen>();
     CallScreen callScreen;
 
@@ -70,6 +72,10 @@ public class PhoneView : IDisposable
 
     // Typing box.
     bool typing;
+    // Settings > Controls waiting for the next key press.
+    Action<Key> keyCapture;
+    int keyCaptureFrame = -1;
+    int keyCaptureEndedFrame = -1;
     int typingStartedFrame = -1;
     int typingEndedFrame = -1;
     VisualElement typeBox;
@@ -178,10 +184,10 @@ public class PhoneView : IDisposable
         toastText.Add(toastBody);
         toastRow.Add(toastText);
         toast.Add(toastRow);
-        Label hint = Ui.Label("Up arrow to open", 10, new Color(0.56f, 0.58f, 0.62f, 1f));
-        hint.style.marginTop = 4;
-        hint.style.alignSelf = Align.FlexEnd;
-        toast.Add(hint);
+        toastHint = Ui.Label("", 10, new Color(0.56f, 0.58f, 0.62f, 1f));
+        toastHint.style.marginTop = 4;
+        toastHint.style.alignSelf = Align.FlexEnd;
+        toast.Add(toastHint);
         toast.style.display = DisplayStyle.None;
         overlay.Add(toast);
 
@@ -387,6 +393,7 @@ public class PhoneView : IDisposable
         }
         toastTitle.text = title;
         toastBody.text = text;
+        toastHint.text = PhoneInput.KeyName(PhoneAction.Open) + " to open";
         toastUntil = Time.unscaledTime + 4f;
     }
 
@@ -647,6 +654,15 @@ public class PhoneView : IDisposable
         {
             return false;
         }
+        if (instance.keyCapture != null)
+        {
+            instance.EndKeyCapture(Key.None);
+            return true;
+        }
+        if (instance.keyCaptureEndedFrame == Time.frameCount)
+        {
+            return true;
+        }
         // TickTyping may have already handled this Escape earlier in the frame.
         if (!instance.typing)
         {
@@ -654,6 +670,37 @@ public class PhoneView : IDisposable
         }
         instance.CancelTyping();
         return true;
+    }
+
+    // The next key pressed goes to done; Escape gives Key.None (cancelled).
+    public void CaptureKey(Action<Key> done)
+    {
+        keyCapture = done;
+        keyCaptureFrame = Time.frameCount;
+    }
+
+    void EndKeyCapture(Key key)
+    {
+        Action<Key> done = keyCapture;
+        keyCapture = null;
+        keyCaptureEndedFrame = Time.frameCount;
+        done?.Invoke(key);
+    }
+
+    void TickKeyCapture(Keyboard keyboard)
+    {
+        if (Time.frameCount == keyCaptureFrame)
+        {
+            return;
+        }
+        foreach (KeyControl control in keyboard.allKeys)
+        {
+            if (control != null && control.wasPressedThisFrame)
+            {
+                EndKeyCapture(control.keyCode == Key.Escape ? Key.None : control.keyCode);
+                return;
+            }
+        }
     }
 
     public void CancelTyping()
@@ -791,6 +838,23 @@ public class PhoneView : IDisposable
         {
             return;
         }
+        if (keyCapture != null)
+        {
+            // A call or closing the phone cancels, so Enter on a ringing call still answers.
+            if (!isOpen || phone.Data.Call.Phase != CallPhase.None)
+            {
+                EndKeyCapture(Key.None);
+            }
+            else
+            {
+                TickKeyCapture(keyboard);
+                return;
+            }
+        }
+        if (Time.frameCount == keyCaptureEndedFrame)
+        {
+            return;
+        }
         CallState call = phone.Data.Call;
         // Another UI (chat, pause menu, menus) owns the keyboard. Also skip the frame right after
         // it lets go: the Enter that sends a chat message closes chat before this runs, and must
@@ -805,11 +869,11 @@ public class PhoneView : IDisposable
             bool menuScreen = GlobalStateManager.UINavigation.Screen != UIScreen.None;
             if (otherUi && menuScreen && isOpen && Visible is CallScreen callView)
             {
-                if (keyboard.enterKey.wasPressedThisFrame)
+                if (PhoneInput.Pressed(keyboard, PhoneAction.Select))
                 {
                     callView.Activate();
                 }
-                else if (keyboard.backspaceKey.wasPressedThisFrame)
+                else if (PhoneInput.Pressed(keyboard, PhoneAction.Back))
                 {
                     callView.OnBack();
                 }
@@ -819,12 +883,12 @@ public class PhoneView : IDisposable
 
         if (!isOpen)
         {
-            if (keyboard.upArrowKey.wasPressedThisFrame)
+            if (PhoneInput.Pressed(keyboard, PhoneAction.Open))
             {
                 Open();
                 phone.Audio.Tap();
             }
-            else if (call.Phase == CallPhase.Incoming && keyboard.enterKey.wasPressedThisFrame)
+            else if (call.Phase == CallPhase.Incoming && PhoneInput.Pressed(keyboard, PhoneAction.Select))
             {
                 Open();
                 phone.AnswerCall();
@@ -833,33 +897,33 @@ public class PhoneView : IDisposable
         }
 
         PhoneScreen visible = Visible;
-        if (keyboard.upArrowKey.wasPressedThisFrame)
+        if (PhoneInput.Pressed(keyboard, PhoneAction.Up))
         {
             PressKey("up");
             visible?.Navigate(Nav.Up);
         }
-        if (keyboard.downArrowKey.wasPressedThisFrame)
+        if (PhoneInput.Pressed(keyboard, PhoneAction.Down))
         {
             PressKey("down");
             visible?.Navigate(Nav.Down);
         }
-        if (keyboard.leftArrowKey.wasPressedThisFrame)
+        if (PhoneInput.Pressed(keyboard, PhoneAction.Left))
         {
             PressKey("left");
             visible?.Navigate(Nav.Left);
         }
-        if (keyboard.rightArrowKey.wasPressedThisFrame)
+        if (PhoneInput.Pressed(keyboard, PhoneAction.Right))
         {
             PressKey("right");
             visible?.Navigate(Nav.Right);
         }
-        if (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame)
+        if (PhoneInput.Pressed(keyboard, PhoneAction.Select))
         {
             PressKey("ok");
             PressKey("enter");
             visible?.Activate();
         }
-        if (keyboard.backspaceKey.wasPressedThisFrame)
+        if (PhoneInput.Pressed(keyboard, PhoneAction.Back))
         {
             PressKey("back");
             phone.Audio.Back();
@@ -890,21 +954,21 @@ public class PhoneView : IDisposable
         {
             return false;
         }
-        if (instance.typing || instance.CapturesKeyboard)
+        if (instance.typing || instance.CapturesKeyboard || instance.keyCapture != null || instance.keyCaptureEndedFrame == Time.frameCount)
         {
             return true;
         }
         if (!instance.isOpen)
         {
             // Enter answers a ringing call even with the phone down.
-            return instance.phone.Data.Call.Phase == CallPhase.Incoming && keyboard.enterKey.wasPressedThisFrame;
+            return instance.phone.Data.Call.Phase == CallPhase.Incoming && PhoneInput.Pressed(keyboard, PhoneAction.Select);
         }
-        return keyboard.enterKey.wasPressedThisFrame
-            || keyboard.backspaceKey.wasPressedThisFrame
-            || keyboard.upArrowKey.wasPressedThisFrame
-            || keyboard.downArrowKey.wasPressedThisFrame
-            || keyboard.leftArrowKey.wasPressedThisFrame
-            || keyboard.rightArrowKey.wasPressedThisFrame;
+        return PhoneInput.Pressed(keyboard, PhoneAction.Select)
+            || PhoneInput.Pressed(keyboard, PhoneAction.Back)
+            || PhoneInput.Pressed(keyboard, PhoneAction.Up)
+            || PhoneInput.Pressed(keyboard, PhoneAction.Down)
+            || PhoneInput.Pressed(keyboard, PhoneAction.Left)
+            || PhoneInput.Pressed(keyboard, PhoneAction.Right);
     }
 
     int barsState = -1;

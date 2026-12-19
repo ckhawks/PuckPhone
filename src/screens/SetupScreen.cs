@@ -147,6 +147,7 @@ public class SettingsScreen : PhoneScreen
             config.leftSide = !config.leftSide;
             Changed();
         }, "side");
+        ListRow(null, "Controls", "Change the phone's keys", "", () => View.Push(new ControlsScreen(Phone)), "controls");
         int ring = Nearest(RingVolumes, config.ringVolume);
         ListRow(null, "Ring volume", "Ringing and phone sounds", Percent(RingVolumes[ring]), () =>
         {
@@ -236,6 +237,62 @@ public class SettingsScreen : PhoneScreen
     {
         Phone.Audio.StopRinging();
         return false;
+    }
+}
+
+// Rebind the phone's keys. Pick a row, then press the new key (Esc cancels). A key already used
+// by another action swaps over to it.
+public class ControlsScreen : PhoneScreen
+{
+    PhoneAction? waiting;
+
+    public ControlsScreen(PhoneRuntime phone) : base(phone)
+    {
+    }
+
+    protected override void Build()
+    {
+        Header("Controls");
+        Label note = Ui.Wrapped(Ui.Label("Typing always uses Enter to send, Backspace to delete and Esc to cancel.", 12, Ui.Muted));
+        note.style.marginLeft = 18;
+        note.style.marginRight = 18;
+        note.style.marginBottom = 6;
+        Root.Add(note);
+
+        List();
+        foreach (PhoneAction action in PhoneInput.All)
+        {
+            string trailing = waiting == action ? "Press a key..." : PhoneInput.KeyName(action);
+            ListRow(null, PhoneInput.ActionName(action), null, trailing, () => Listen(action), action.ToString());
+        }
+        ListRow(null, "Reset to defaults", "Arrows, Enter and Backspace", "", () =>
+        {
+            PhoneInput.ResetAll();
+            Saved();
+        }, "reset");
+    }
+
+    void Listen(PhoneAction action)
+    {
+        waiting = action;
+        Rebuild();
+        View.CaptureKey(key =>
+        {
+            waiting = null;
+            if (key != UnityEngine.InputSystem.Key.None)
+            {
+                PhoneInput.Rebind(action, key);
+                Phone.Audio.Tap();
+            }
+            Saved();
+        });
+    }
+
+    void Saved()
+    {
+        Phone.Config.Save();
+        PhoneRuntime.LogKeyConflicts();
+        Rebuild();
     }
 }
 

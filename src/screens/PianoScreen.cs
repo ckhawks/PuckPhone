@@ -104,7 +104,7 @@ public class PianoScreen : PhoneScreen, IKeyboardApp
             keyViews[semitone] = key;
         }
 
-        Label help = Ui.Wrapped(Ui.Label("A S D F G H J K L ;  white keys\nW E T Y U O P  black keys\nLeft / Right  octave  ·  Backspace  exit", 11, Ui.Muted));
+        Label help = Ui.Wrapped(Ui.Label("A S D F G H J K L ;  white keys\nW E T Y U O P  black keys\n" + PhoneInput.KeyName(PhoneAction.Left) + " / " + PhoneInput.KeyName(PhoneAction.Right) + "  octave  ·  " + PhoneInput.KeyName(PhoneAction.Back) + "  exit", 11, Ui.Muted));
         help.style.marginTop = 14;
         help.style.marginLeft = 16;
         help.style.marginRight = 16;

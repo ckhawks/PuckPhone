@@ -8,6 +8,7 @@ A phone for Puck. Pull it up mid-game to text and video call players on any othe
 [*][b]Enter[/b] selects, and answers a ringing call
 [*][b]Backspace[/b] goes back and closes the phone from the home screen
 [*][b]Esc[/b] cancels typing
+[*]Change the open, move, select and back keys in Settings > Controls
 [/list]
 
 [h2]What's on it[/h2]

@@ -297,7 +297,7 @@ public class StoryViewerScreen : PhoneScreen
             : StoryUi.OverlayButton("Reply to " + who.Name, Glyph.Chat, Color.white);
         StoryUi.PillHighlight(action, false);
         footer.Add(action);
-        Label hint = Ui.Label("Left / Right to skip  ·  Backspace to close", 10, new Color(1, 1, 1, 0.55f));
+        Label hint = Ui.Label(PhoneInput.KeyName(PhoneAction.Left) + " / " + PhoneInput.KeyName(PhoneAction.Right) + " to skip  ·  " + PhoneInput.KeyName(PhoneAction.Back) + " to close", 10, new Color(1, 1, 1, 0.55f));
         hint.style.marginTop = 8;
         footer.Add(hint);
         feed.Add(footer);

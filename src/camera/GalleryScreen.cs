@@ -192,9 +192,9 @@ public class PhotoViewScreen : PhoneScreen
         Ui.Padding(delete, 9, 0);
         Ui.Radius(delete, 10);
         delete.style.backgroundColor = Ui.Red;
-        delete.Add(Ui.Label("Enter  Delete", 13, Color.white, FontStyle.Bold));
+        delete.Add(Ui.Label(PhoneInput.KeyName(PhoneAction.Select) + "  Delete", 13, Color.white, FontStyle.Bold));
         sheet.Add(delete);
-        Label cancel = Ui.Label("Backspace  Cancel", 12, Ui.Muted);
+        Label cancel = Ui.Label(PhoneInput.KeyName(PhoneAction.Back) + "  Cancel", 12, Ui.Muted);
         cancel.style.marginTop = 8;
         sheet.Add(cancel);
         shade.Add(sheet);

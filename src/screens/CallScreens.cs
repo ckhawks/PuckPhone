@@ -331,7 +331,7 @@ public class CallScreen : PhoneScreen
             {
                 Select(1);
             }
-            Label hint = Ui.Label("Enter to answer  ·  Backspace to decline", 10, new Color(1, 1, 1, 0.6f));
+            Label hint = Ui.Label(PhoneInput.KeyName(PhoneAction.Select) + " to answer  ·  " + PhoneInput.KeyName(PhoneAction.Back) + " to decline", 10, new Color(1, 1, 1, 0.6f));
             hint.style.alignSelf = Align.Center;
             hint.style.marginBottom = 14;
             Root.Insert(Root.IndexOf(controls), hint);
