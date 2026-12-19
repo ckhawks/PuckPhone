@@ -416,7 +416,7 @@ public class VideoCapture : IDisposable
         Vector3 flat = Vector3.ProjectOnPlane(look, Vector3.up).normalized;
         Vector3 position = head.position - Vector3.up * 0.3f + flat * 0.35f;
         Smooth(position, Quaternion.LookRotation(look, Vector3.up), 14f);
-        camera.fieldOfView = 70f;
+        camera.fieldOfView = 90f;
         return true;
     }
 
