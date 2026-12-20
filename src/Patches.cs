@@ -9,19 +9,45 @@ namespace PuckPhone;
 [HarmonyPatch(typeof(GlobalStateManager), nameof(GlobalStateManager.UIState), MethodType.Setter)]
 public static class UIStateSetterPatch
 {
+    // What the game last asked for, when the patch overrode it. Put back when the mod is disabled
+    // mid-typing, or game input would stay blocked until the game next changed its UI state.
+    static UIState requested;
+    static bool overridden;
+
     [HarmonyPrefix]
     public static void Prefix(ref UIState value)
     {
         if (!PhoneView.IsTyping || value.IsGameInputBlocked)
         {
+            overridden = false;
             return;
         }
+        requested = value;
+        overridden = true;
         value = new UIState
         {
             IsMouseRequired = value.IsMouseRequired,
             IsGameInputBlocked = true,
             IsClickClaimed = value.IsClickClaimed,
         };
+    }
+
+    // Call after unpatching.
+    public static void Restore()
+    {
+        if (!overridden)
+        {
+            return;
+        }
+        overridden = false;
+        try
+        {
+            AccessTools.PropertySetter(typeof(GlobalStateManager), nameof(GlobalStateManager.UIState)).Invoke(null, new object[] { requested });
+        }
+        catch (System.Exception e)
+        {
+            Plugin.LogError($"Could not restore the game's input state: {e.Message}");
+        }
     }
 }
 

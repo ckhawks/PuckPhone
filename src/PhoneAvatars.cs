@@ -54,7 +54,10 @@ public class PhoneAvatars : IDisposable
         if (target != null)
         {
             target.Release();
+            UnityEngine.Object.Destroy(target);
         }
+        Cleanup.DestroyTextures(portraits);
+        Cleanup.DestroyTextures(steamPictures);
     }
 
     // The best picture we have for this player, or null.

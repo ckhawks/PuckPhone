@@ -84,6 +84,15 @@ public static class ChessNet
     // The relay's games, keyed by id. Kept here rather than in PhoneData to stay self-contained.
     public static readonly Dictionary<string, ChessGameInfo> Games = new Dictionary<string, ChessGameInfo>();
 
+    public static void Reset()
+    {
+        Games.Clear();
+        PendingMoves.Clear();
+        VisibleGameId = "";
+        VisibleAt = -10;
+        OpenWhenCreatedWith = "";
+    }
+
     public static ChessGameInfo Parse(JToken token)
     {
         ChessGameInfo game = new ChessGameInfo

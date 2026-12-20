@@ -12,6 +12,12 @@ public class MemesScreen : PhoneScreen
 {
     static readonly Dictionary<int, Texture2D> images = new Dictionary<int, Texture2D>();
     static readonly HashSet<int> loading = new HashSet<int>();
+
+    public static void Reset()
+    {
+        Cleanup.DestroyTextures(images);
+        loading.Clear();
+    }
     int index;
 
     public MemesScreen(PhoneRuntime phone) : base(phone)

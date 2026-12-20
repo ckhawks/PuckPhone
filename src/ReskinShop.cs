@@ -62,6 +62,19 @@ public static class ReskinShop
     static readonly HashSet<string> imageLoading = new HashSet<string>();
     static readonly Queue<string> imageQueue = new Queue<string>();
     static int downloads;
+
+    public static void Reset()
+    {
+        lists.Clear();
+        listFetchedAt.Clear();
+        details.Clear();
+        loading.Clear();
+        Cleanup.DestroyTextures(images);
+        imageLoading.Clear();
+        imageQueue.Clear();
+        downloads = 0;
+        LastError = "";
+    }
     public static string LastError = "";
 
     static string BaseUrl(PhoneRuntime phone) => phone.Config.emoteBaseUrl.TrimEnd('/');

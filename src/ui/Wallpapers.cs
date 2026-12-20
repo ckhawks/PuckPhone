@@ -13,6 +13,11 @@ public static class Wallpapers
     const int H = 320;
     static readonly Dictionary<string, Texture2D> cache = new Dictionary<string, Texture2D>();
 
+    public static void Reset()
+    {
+        Cleanup.DestroyTextures(cache);
+    }
+
     static StyleBackground Draw(string key, Func<float, float, Color> shade)
     {
         if (!cache.TryGetValue(key, out Texture2D texture))

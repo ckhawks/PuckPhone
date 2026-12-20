@@ -35,6 +35,13 @@ public class CameraScreen : PhoneScreen
     // Only one viewfinder exists at a time, whichever screen made it.
     static VideoCapture activePreview;
 
+    // Its camera and render texture live on their own GameObject.
+    public static void Reset()
+    {
+        activePreview?.Dispose();
+        activePreview = null;
+    }
+
     // Bottom row focus: 0 photos, then one per offered mode, then filters.
     const int FOCUS_PHOTOS = 0;
     static readonly int FOCUS_FILTER = 1 + VideoCapture.Offered.Length;

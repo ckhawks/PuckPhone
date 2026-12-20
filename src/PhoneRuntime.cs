@@ -113,7 +113,10 @@ public class PhoneRuntime : MonoBehaviour
         }
         RemoteVideos.Clear();
         CallVoice?.Dispose();
+        // Its audio tap sits on the game's listener, outside this GameObject.
+        RinkSound?.Dispose();
         Game?.Dispose();
+        Emotes?.Dispose();
         Avatars?.Dispose();
         Social?.Dispose();
         View?.Dispose();

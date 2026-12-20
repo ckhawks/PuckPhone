@@ -83,6 +83,15 @@ public class DashScreen : PhoneScreen
 
     static Texture2D backdrop;
 
+    public static void Reset()
+    {
+        if (backdrop != null)
+        {
+            UnityEngine.Object.Destroy(backdrop);
+        }
+        backdrop = null;
+    }
+
     readonly List<Thing> things = new List<Thing>();
     readonly List<Thing> drawOrder = new List<Thing>();
     readonly List<Spark> sparks = new List<Spark>();

@@ -54,6 +54,12 @@ public class PhoneEmotes
         this.changed = changed;
     }
 
+    public void Dispose()
+    {
+        Cleanup.DestroyTextures(sheets);
+        drawn.Clear();
+    }
+
     // Asks for a player's set if it is not loaded or is stale. Batched to the end of the frame.
     public void Want(string steamId)
     {

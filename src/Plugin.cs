@@ -53,12 +53,15 @@ public class Plugin : IPuckPlugin
         try
         {
             harmony.UnpatchSelf();
+            // Immediate, so the phone's own teardown runs before the caches below are cleared.
             if (host != null)
             {
-                UnityEngine.Object.Destroy(host);
+                UnityEngine.Object.DestroyImmediate(host);
                 host = null;
             }
             PhoneAuth.Shutdown();
+            UIStateSetterPatch.Restore();
+            Cleanup.ClearStatics();
             Log("Disabled!");
             return true;
         }

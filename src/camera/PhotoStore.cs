@@ -39,6 +39,17 @@ public static class PhotoStore
     static readonly ConcurrentQueue<Saved> saved = new ConcurrentQueue<Saved>();
     static volatile int saving;
 
+    // A save still running on a worker finishes writing its file; its thumbnail is dropped.
+    public static void Reset()
+    {
+        photos = null;
+        Cleanup.DestroyTextures(thumbs);
+        wanted.Clear();
+        while (saved.TryDequeue(out _))
+        {
+        }
+    }
+
     // Newest first.
     public static IReadOnlyList<string> Photos
     {

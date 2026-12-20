@@ -10,6 +10,11 @@ public static class Textures
 {
     static readonly Dictionary<string, Texture2D> cache = new Dictionary<string, Texture2D>();
 
+    public static void Reset()
+    {
+        Cleanup.DestroyTextures(cache);
+    }
+
     public static StyleBackground Vertical(Color top, Color bottom)
     {
         string key = "v" + top + bottom;

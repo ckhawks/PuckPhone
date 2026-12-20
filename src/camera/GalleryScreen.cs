@@ -116,6 +116,11 @@ public class PhotoViewScreen : PhoneScreen
     static Texture2D shown;
     static string shownPath;
 
+    public static void Reset()
+    {
+        Release();
+    }
+
     string path;
     bool confirming;
 

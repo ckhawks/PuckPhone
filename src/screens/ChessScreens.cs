@@ -18,6 +18,12 @@ public class ChessAiSave
     static ChessAiSave current;
     static bool loaded;
 
+    public static void Reset()
+    {
+        current = null;
+        loaded = false;
+    }
+
     static string FilePath => Path.Combine(PhoneConfig.Directory, "chess-ai.txt");
 
     // The saved game, or null when there is none.
