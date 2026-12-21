@@ -17,6 +17,8 @@
     <None Remove="tests\**" />
     <Compile Remove="tools\**" />
     <None Remove="tools\**" />
+    <Compile Remove="jammer\**" />
+    <None Remove="jammer\**" />
   </ItemGroup>
 
   <ItemGroup>

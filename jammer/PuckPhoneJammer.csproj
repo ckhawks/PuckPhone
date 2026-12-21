@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Server-only. Built against the same game DLLs as the phone (../libs). -->
+  <PropertyGroup>
+    <PuckBuild Condition="'$(PuckBuild)' == ''">1692</PuckBuild>
+    <LibsDir Condition="'$(LibsDir)' == ''">..\libs</LibsDir>
+    <TargetFramework>net4.8</TargetFramework>
+    <LangVersion>10</LangVersion>
+    <Nullable>disable</Nullable>
+    <PackageId>PuckPhoneJammer</PackageId>
+    <Product>PuckPhoneJammer</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Libs Include="$(LibsDir)\*.dll" />
+
+    <Reference Include="@(Libs)">
+      <HintPath>%(Libs.FullPath)</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

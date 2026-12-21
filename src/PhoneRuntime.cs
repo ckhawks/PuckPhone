@@ -21,6 +21,8 @@ public class PhoneRuntime : MonoBehaviour
     public PhoneDating Dating { get; private set; }
     // Status line and stories (src/social).
     public PhoneSocial Social { get; private set; }
+    // Off on servers running PuckPhoneJammer.
+    public Jammer Jammer { get; private set; }
     float nextStateCheck;
     string lastStateSent = "";
     string rinkServer = "";
@@ -63,6 +65,7 @@ public class PhoneRuntime : MonoBehaviour
         relay = new RelayClient(Config.relayUrl);
         relay.Start();
         Social = new PhoneSocial(this, message => relay.Send(message));
+        Jammer = new Jammer(OnJammed);
         authInitAt = Time.unscaledTime + 1f;
         Plugin.Log($"Relay: {Config.relayUrl}");
         LogKeyConflicts();
@@ -119,6 +122,7 @@ public class PhoneRuntime : MonoBehaviour
         Emotes?.Dispose();
         Avatars?.Dispose();
         Social?.Dispose();
+        Jammer?.Dispose();
         View?.Dispose();
         if (Instance == this)
         {
@@ -149,6 +153,8 @@ public class PhoneRuntime : MonoBehaviour
             TrySendHello();
         }
         TrackIdle();
+        Jammer.Tick();
+        Audio.Silent = Config.doNotDisturb || Jammer.Active;
         if (helloSent && Time.unscaledTime >= nextPresenceCheck)
         {
             nextPresenceCheck = Time.unscaledTime + 1f;
@@ -1225,10 +1231,27 @@ public class PhoneRuntime : MonoBehaviour
         Data.Touch();
     }
 
+    // Hang up, put the phone away and say why.
+    void OnJammed()
+    {
+        Audio.StopRinging();
+        EndCall();
+        View.Close();
+        View.Notify("No service", "This server jams phones", force: true);
+    }
+
     void OnIncomingCall(JObject message)
     {
         string from = Json.Str(message, "from");
         string callId = Json.Str(message, "callId");
+        if (Jammer.Active)
+        {
+            // The caller hears busy; you see a missed call once you leave.
+            relay.Send(new JObject { ["type"] = "decline", ["callId"] = callId, ["reason"] = "busy" });
+            Data.Recents.Insert(0, new RecentCall { PeerSteamId = from, Missed = true, At = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+            Data.Touch();
+            return;
+        }
         if (Config.doNotDisturb)
         {
             // The relay normally stops these; this covers a race with turning DND on.

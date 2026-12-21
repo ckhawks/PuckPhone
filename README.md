@@ -50,6 +50,14 @@ Put a `.wav`, `.ogg` or `.mp3` in `Puck/config/PuckPhone/ringtones/` (created on
 - `src/QuickReplies.cs` contextual canned replies (unit tested in `tests/`)
 - `tools/mock-relay/` the local relay
 
+## Phone jammer (server mod)
+
+`jammer/` is PuckPhoneJammer, a separate server-only mod. A server running it turns PuckPhone off for everyone on it: the phone won't open, calls hang up, incoming calls get busy, and texts arrive silently. Leaving the server turns the phone back on. Nothing to configure.
+
+How it works: on joining, PuckPhone sends the Netcode named message `PuckPhone/JamCheck` to the server; the jammer answers `PuckPhone/Jammed`. A server without it never answers. The client half is `src/Jammer.cs`.
+
+Build with `dotnet build jammer/PuckPhoneJammer.csproj -c Release` and put `PuckPhoneJammer.dll` in the server's `Plugins/PuckPhoneJammer/B<build>/`. It does nothing on a client. It is honor-system: a modified PuckPhone can ignore it.
+
 ## Workshop
 
 `workshop/description.txt` is the Steam Workshop description (BBCode).

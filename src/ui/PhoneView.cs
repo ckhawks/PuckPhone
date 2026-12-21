@@ -334,7 +334,7 @@ public class PhoneView : IDisposable
 
     public void Open()
     {
-        if (isOpen)
+        if (isOpen || phone.Jammer.Active)
         {
             return;
         }
@@ -378,9 +378,10 @@ public class PhoneView : IDisposable
     }
 
     // Banner inside the phone when it is up, toast above its spot when it is down.
-    public void Notify(string title, string text)
+    // force shows it even on Do Not Disturb or a jammed server.
+    public void Notify(string title, string text, bool force = false)
     {
-        if (phone.Config.doNotDisturb)
+        if (!force && (phone.Config.doNotDisturb || phone.Jammer.Active))
         {
             return;
         }
@@ -393,7 +394,7 @@ public class PhoneView : IDisposable
         }
         toastTitle.text = title;
         toastBody.text = text;
-        toastHint.text = PhoneInput.KeyName(PhoneAction.Open) + " to open";
+        toastHint.text = phone.Jammer.Active ? "" : PhoneInput.KeyName(PhoneAction.Open) + " to open";
         toastUntil = Time.unscaledTime + 4f;
     }
 
@@ -883,7 +884,11 @@ public class PhoneView : IDisposable
 
         if (!isOpen)
         {
-            if (PhoneInput.Pressed(keyboard, PhoneAction.Open))
+            if (PhoneInput.Pressed(keyboard, PhoneAction.Open) && phone.Jammer.Active)
+            {
+                Notify("No service", "This server jams phones", force: true);
+            }
+            else if (PhoneInput.Pressed(keyboard, PhoneAction.Open))
             {
                 Open();
                 phone.Audio.Tap();
