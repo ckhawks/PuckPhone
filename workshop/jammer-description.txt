@@ -1,0 +1,20 @@
+[h1]PuckPhone Jammer[/h1]
+A server mod that turns off PuckPhone for everyone on your server.
+
+When a player with PuckPhone joins a server running the jammer:
+[list]
+[*]The phone closes and won't open. Pressing the open key shows "No service".
+[*]Any call in progress hangs up.
+[*]Incoming calls are declined. The caller sees the line as busy.
+[*]Texts still arrive, but silently. They are waiting when the player leaves.
+[/list]
+Leaving the server turns the phone back on. Players without PuckPhone are not affected.
+
+[h2]Install[/h2]
+Add it to your dedicated server's mods with client required set to false. Players do not need to install it. There is nothing to configure: if the jammer is running, phones are off.
+
+[h2]Notes[/h2]
+[list]
+[*]Players need a PuckPhone build released after the jammer. Older builds don't check for it.
+[*]The jammer works only if players use the official PuckPhone. A modified copy can ignore it.
+[/list]
