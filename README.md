@@ -30,7 +30,7 @@ The default `relayUrl` is the live relay. For offline work, point it at a local 
    npm install
    npm start
    ```
-2. `dotnet build -c Release` copies the DLL to `Puck/Plugins/PuckPhone/B1692` (`-p:SkipInstall=true` skips the copy). `libs/` holds the b1692 game DLLs from `Puck_Data/Managed`. For b1572, build with `-p:PuckBuild=1572 -p:LibsDir=<b1572 Managed DLLs>`.
+2. `dotnet build -c Release` copies the DLL to `Puck/Plugins/PuckPhone/B1692` (`-p:SkipInstall=true` skips the copy). The game's DLLs are not in this repo: first create `libs/` and copy every DLL from your b1692 `Puck_Data/Managed` into it. For b1572, build with `-p:PuckBuild=1572 -p:LibsDir=<b1572 Managed DLLs>`.
 3. Launch Puck. The config is written to `Puck/config/PuckPhone/config.json` on first run (`relayUrl`, `phoneScale`, `leftSide`, `ringVolume`).
 
 The mock relay adds **Test Buddy** (`PUCK-00042`) to every new player. It texts back, answers calls after a few rings, and calls you if you text it "call me".
