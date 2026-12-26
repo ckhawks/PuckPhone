@@ -49,6 +49,16 @@ public sealed class PhoneShape
     public float ScreenWidth => Width - (PadSide + CASE_BORDER + ScreenBorder) * 2;
     public float InnerHeight => (ScreenHeight > 0 ? ScreenHeight : Height - PadTop - PadBottom - CASE_BORDER * 2) - ScreenBorder * 2;
 
+    // Sideways, the cutout sits at the left edge and there is no status bar.
+    public float LandscapeInset => Cutout == Cutout.None ? 0 : StatusHeight;
+
+    public Vector2 ContentSize(bool landscape)
+    {
+        return landscape
+            ? new Vector2(InnerHeight - LandscapeInset, ScreenWidth)
+            : new Vector2(ScreenWidth, InnerHeight - StatusHeight);
+    }
+
     public static PhoneShape Current { get; private set; }
 
     public static readonly List<PhoneShape> All = new List<PhoneShape>

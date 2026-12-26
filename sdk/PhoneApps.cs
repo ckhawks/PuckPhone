@@ -168,6 +168,7 @@ namespace PuckPhoneApps
                 { "back", (Func<bool>)OnBack },
                 { "escape", (Func<bool>)OnEscape },
                 { "keyboard", (Func<bool>)(() => CapturesKeyboard) },
+                { "landscape", (Func<bool>)(() => Landscape) },
             };
         }
 
@@ -191,6 +192,10 @@ namespace PuckPhoneApps
         // True to read letter keys and mouse movement yourself (Keyboard.current and Mouse.current in
         // Tick). The player can't skate, look around or chat then.
         protected virtual bool CapturesKeyboard { get { return false; } }
+
+        // True to turn the phone on its side while this screen shows. Size is wide then, and the status
+        // bar is hidden. To let the player switch, return a field, change it and call Rebuild.
+        protected virtual bool Landscape { get { return false; } }
 
         // The screen is gone for good. Destroy textures and stop work here.
         protected virtual void OnClosed() { }

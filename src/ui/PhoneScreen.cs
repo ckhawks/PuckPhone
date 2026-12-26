@@ -41,6 +41,9 @@ public abstract class PhoneScreen
     // A screen that reads letter keys itself while visible (the piano). The game gets no input then.
     public virtual bool CapturesKeyboard => false;
 
+    // Turns the phone on its side while this screen shows. Lay out from PhoneShape.ContentSize then.
+    public virtual bool Landscape => false;
+
     // Whether changes to the phone's data (a text, someone coming online) rebuild this screen.
     public virtual bool FollowsPhoneData => true;
 

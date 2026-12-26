@@ -288,7 +288,7 @@ public class ModAppScreen : PhoneScreen
             ["type"] = (Action<string, Action<string>>)Type,
             ["sound"] = (Action<string>)Sound,
             ["color"] = (Func<string, Color>)ThemeColor,
-            ["size"] = (Func<Vector2>)(() => new Vector2(View.ScreenWidth, View.ScreenHeight - PhoneShape.Current.StatusHeight)),
+            ["size"] = (Func<Vector2>)(() => PhoneShape.Current.ContentSize(Landscape)),
             ["visible"] = (Func<bool>)(() => OnScreen),
         };
     }
@@ -296,6 +296,8 @@ public class ModAppScreen : PhoneScreen
     bool OnScreen => !dead && PhoneView.IsOpenNow && Root.panel != null;
 
     public override bool CapturesKeyboard => !dead && screen.TryGetValue("keyboard", out object value) && value is Func<bool> wants && Guard("CapturesKeyboard", wants);
+
+    public override bool Landscape => !dead && Guard("Landscape", ModApp.Read<Func<bool>>(screen, "landscape"));
 
     // Texts and presence changes would otherwise rebuild a game in the middle of play.
     public override bool FollowsPhoneData => false;

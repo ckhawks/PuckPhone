@@ -62,6 +62,7 @@ class HelloScreen : PhoneScreen
 - **Phones differ in size and color.** Lay out from `Size`, and use `TextColor`, `AccentColor` and the others, since some themes are light.
 - **`CapturesKeyboard`** gives you letter keys, but the player can't skate, look around or chat while your screen is showing.
 - **Games can use the mouse.** With `CapturesKeyboard` on, read `Mouse.current.delta` and the buttons in `Tick()`. There is still no cursor to click things with.
+- **Landscape.** Override `Landscape` and return true to turn the phone on its side while that screen shows. `Size` is wide then, and the status bar is hidden. It turns back by itself for calls and when the player leaves.
 - **Esc opens the pause menu** unless you override `OnEscape` and return true. Return true only when you used it, so the player can still reach the pause menu.
 - **If your code throws**, the phone logs it and closes your app. Look for `[PuckPhone] App "<name>"` in the game log.
 - **Main thread only.** After a web request on a background thread, get back to the main thread before touching the screen.

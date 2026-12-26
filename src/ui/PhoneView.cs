@@ -33,6 +33,8 @@ public class PhoneView : IDisposable
     readonly VisualElement overlay = Ui.Box("PuckPhone");
     readonly VisualElement body = Ui.Box();
     readonly VisualElement screen = Ui.Box();
+    // Everything drawn on the screen. Turned back upright inside the screen when the phone is on its side.
+    readonly VisualElement face = Ui.Box();
     readonly VisualElement content = Ui.Box();
     readonly VisualElement statusBar;
     readonly Label statusTime;
@@ -59,6 +61,9 @@ public class PhoneView : IDisposable
     bool otherUiWasOpen;
     bool openedForCall;
     float openProgress;
+    bool landscape;
+    // 0 upright, 1 on its side.
+    float turn;
     float toastUntil = -1;
     float toastSlide = 1f;
     int builtRevision = -1;
@@ -108,8 +113,9 @@ public class PhoneView : IDisposable
         body.Add(screen);
 
         // Content first so the status bar, island and home bar draw over full-bleed screens.
+        screen.Add(face);
         content.style.flexGrow = 1;
-        screen.Add(content);
+        face.Add(content);
 
         statusBar = Ui.Abs(Ui.Row(), top: 0, left: 0, right: 0);
         statusBar.style.flexShrink = 0;
@@ -131,7 +137,7 @@ public class PhoneView : IDisposable
             Ui.Radius(bar, 1);
             statusBars.Add(bar);
         }
-        screen.Add(statusBar);
+        face.Add(statusBar);
 
         Ui.Abs(cutout);
         cutout.style.backgroundColor = Color.black;
@@ -143,7 +149,7 @@ public class PhoneView : IDisposable
         Ui.Radius(homeBar, 2);
         homeBar.style.left = Length.Percent(50);
         homeBar.style.marginLeft = -50;
-        screen.Add(homeBar);
+        face.Add(homeBar);
 
         // In-phone notification banner, for things that happen while the phone is up.
         Ui.Abs(banner, top: 46, left: 8, right: 8);
@@ -157,7 +163,7 @@ public class PhoneView : IDisposable
         banner.Add(bannerTitle);
         banner.Add(bannerBody);
         banner.style.display = DisplayStyle.None;
-        screen.Add(banner);
+        face.Add(banner);
 
         // Notification banner shown above the phone's spot while it is put away.
         Ui.Abs(toast, bottom: 24);
@@ -260,7 +266,6 @@ public class PhoneView : IDisposable
         screen.style.minHeight = 0;
         content.style.minHeight = 0;
 
-        content.style.paddingTop = shape.StatusHeight;
         statusBar.style.height = shape.StatusHeight;
         float statusPad = Mathf.Max(14, shape.ScreenRadius * 0.75f);
         statusBar.style.paddingLeft = statusPad + 2;
@@ -293,8 +298,7 @@ public class PhoneView : IDisposable
                 cutout.style.display = DisplayStyle.None;
                 break;
         }
-        homeBar.style.display = shape.HomeBar ? DisplayStyle.Flex : DisplayStyle.None;
-        banner.style.top = shape.StatusHeight + 6;
+        ApplyOrientation();
 
         PhoneFrame frame = new PhoneFrame(body, screen, shape, theme);
         shape.Decorate?.Invoke(frame);
@@ -302,6 +306,42 @@ public class PhoneView : IDisposable
         Ui.ApplyGaps(body);
         lastPose = "";
         barsState = -1;
+    }
+
+    // Turns the phone when the visible screen wants the other way round. Checked every frame, so an
+    // app can offer both, and a call turns it back.
+    void UpdateOrientation()
+    {
+        bool wanted = Visible != null && Visible.Landscape;
+        if (wanted != landscape)
+        {
+            // The typing box is laid out for the old way round.
+            CancelTyping();
+            landscape = wanted;
+            ApplyOrientation();
+        }
+    }
+
+    // Animate turns the case a quarter to the left; this turns what is on the screen back. The cutout
+    // stays with the case. On its side there is no status or home bar, so games get all the height.
+    void ApplyOrientation()
+    {
+        PhoneShape shape = PhoneShape.Current;
+        float inset = landscape ? shape.LandscapeInset : 0;
+        face.style.position = Position.Absolute;
+        face.style.left = 0;
+        face.style.top = 0;
+        face.style.width = landscape ? shape.InnerHeight : Length.Percent(100);
+        face.style.height = landscape ? shape.ScreenWidth : Length.Percent(100);
+        face.style.transformOrigin = new TransformOrigin(0, 0);
+        face.style.rotate = new Rotate(new Angle(landscape ? 90 : 0, AngleUnit.Degree));
+        face.style.translate = new Translate(landscape ? shape.ScreenWidth : 0, 0);
+        content.style.paddingTop = landscape ? 0 : shape.StatusHeight;
+        content.style.paddingLeft = inset;
+        statusBar.style.display = landscape ? DisplayStyle.None : DisplayStyle.Flex;
+        homeBar.style.display = shape.HomeBar && !landscape ? DisplayStyle.Flex : DisplayStyle.None;
+        banner.style.top = landscape ? 8 : shape.StatusHeight + 6;
+        banner.style.left = inset + 8;
     }
 
     // Presses a keypad key on phones that have one, for a moment.
@@ -535,7 +575,7 @@ public class PhoneView : IDisposable
         phone.SetTyping(typeTo, true);
         typeText.Clear();
         typePlaceholder = placeholder;
-        typeBox = Ui.Abs(Ui.Box(), left: 10, right: 10, bottom: 18);
+        typeBox = Ui.Abs(Ui.Box(), left: 10 + (landscape ? PhoneShape.Current.LandscapeInset : 0), right: 10, bottom: landscape ? 10 : 18);
         Ui.Radius(typeBox, 18);
         Ui.Padding(typeBox, 9, 12);
         typeBox.style.backgroundColor = Ui.SurfaceRaised;
@@ -548,7 +588,7 @@ public class PhoneView : IDisposable
         Label hint = Ui.Label("Enter to send  ·  Esc to cancel", 10, Ui.Muted);
         hint.style.marginTop = 4;
         typeBox.Add(hint);
-        screen.Add(typeBox);
+        face.Add(typeBox);
 
         typing = true;
         typingStartedFrame = Time.frameCount;
@@ -829,6 +869,7 @@ public class PhoneView : IDisposable
         }
         HandleInput();
         Visible?.Tick();
+        UpdateOrientation();
         string clock = Ui.Clock();
         if (clock != shownClock)
         {
@@ -1065,6 +1106,9 @@ public class PhoneView : IDisposable
 
         // Slides up with a slight overshoot, drops away faster.
         openProgress = Mathf.MoveTowards(openProgress, isOpen ? 1f : 0f, dt / (isOpen ? 0.3f : 0.2f));
+        // No turning while it is away: it comes up the right way round.
+        turn = openProgress <= 0f ? (landscape ? 1f : 0f) : Mathf.MoveTowards(turn, landscape ? 1f : 0f, dt / 0.25f);
+        float turned = Mathf.SmoothStep(0f, 1f, turn);
         float shown = isOpen ? EaseOutBack(openProgress) : openProgress * openProgress;
         float eased = 1f - shown;
 
@@ -1078,7 +1122,7 @@ public class PhoneView : IDisposable
         }
         // Nothing moved since last frame: leave every style alone.
         bool bannerMoving = bannerSlide < 1f || (isOpen && bannerUntil > Time.unscaledTime);
-        string pose = $"{anything}|{openProgress:0.0000}|{toastSlide:0.0000}|{scale:0.0000}|{phone.Config.leftSide}|{bannerMoving}|{appearanceVersion}";
+        string pose = $"{anything}|{openProgress:0.0000}|{turn:0.0000}|{toastSlide:0.0000}|{scale:0.0000}|{phone.Config.leftSide}|{bannerMoving}|{appearanceVersion}";
         if (pose == lastPose && !bannerMoving)
         {
             return;
@@ -1104,7 +1148,13 @@ public class PhoneView : IDisposable
             body.style.right = margin;
             body.style.left = StyleKeyword.Auto;
         }
-        body.style.translate = new Translate(0, (shape.Height + shape.Above + 40) * scale * eased);
+        // The case turns around its bottom corner, which swings it off its spot: down on the right
+        // side, off to the left on the left side. Put it back as it turns.
+        body.style.rotate = new Rotate(new Angle(-90f * turned, AngleUnit.Degree));
+        float x = phone.Config.leftSide ? (shape.Height + shape.Above) * scale * turned : 0;
+        float y = phone.Config.leftSide ? 0 : -shape.Width * scale * turned;
+        float tall = Mathf.Lerp(shape.Height + shape.Above, shape.Width, turned);
+        body.style.translate = new Translate(x, y + (tall + 40) * scale * eased);
 
         toast.style.display = toastSlide < 1f ? DisplayStyle.Flex : DisplayStyle.None;
         toast.style.transformOrigin = body.style.transformOrigin;
