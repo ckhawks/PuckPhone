@@ -90,7 +90,8 @@ public class PianoScreen : PhoneScreen
             Ui.Radius(key, 0, 0, 6, 6);
             key.style.justifyContent = Justify.FlexEnd;
             key.style.alignItems = Align.Center;
-            Label label = Ui.Label(WhiteLabels[i], 13, new Color(0, 0, 0, 0.45f));
+            // Solid: the game blends in linear color, where see-through black on white nearly vanishes.
+            Label label = Ui.Label(WhiteLabels[i], 13, new Color(0.3f, 0.31f, 0.35f));
             label.style.marginBottom = 6;
             key.Add(label);
             keys.Add(key);
