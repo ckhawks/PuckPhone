@@ -31,6 +31,8 @@ public class RinkPresence
     readonly Dictionary<string, State> states = new Dictionary<string, State>();
     readonly Dictionary<string, Props> props = new Dictionary<string, Props>();
     readonly AudioClip ringtone;
+    // Do Not Disturb, or ring volume off: other people's phones ring silently for you too.
+    public bool Quiet;
     Material phoneBody;
     Material phoneScreen;
     Material dotMaterial;
@@ -147,6 +149,7 @@ public class RinkPresence
         }
 
         p.Root.transform.position = head.position;
+        p.Ring.mute = Quiet;
         if (state.Ringing && !p.Ring.isPlaying)
         {
             p.Ring.Play();

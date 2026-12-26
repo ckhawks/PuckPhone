@@ -358,6 +358,7 @@ public class PhoneRuntime : MonoBehaviour
             Rink.Clear();
             lastStateSent = "";
         }
+        Rink.Quiet = Audio.Silent || Config.ringVolume <= 0f;
         Rink.Tick();
         if (!helloSent || server == "" || Time.unscaledTime < nextStateCheck)
         {
