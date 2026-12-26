@@ -123,6 +123,54 @@ public class IdleEconomyTests
         Assert.Equal(3, state.Owned[0]);
         Assert.Equal(0, state.Cash);
     }
+
+    [Fact]
+    public void ResetClearsEverything()
+    {
+        IdleState state = new IdleState { Banners = 7, ShovelLevel = 4, Scrapes = 99 };
+        state.Earn(5_000_000);
+        state.Owned[2] = 12;
+        state.Reset(1234);
+        Assert.Equal(0, state.Cash);
+        Assert.Equal(0, state.RunEarned);
+        Assert.Equal(0, state.Lifetime);
+        Assert.Equal(0, state.Banners);
+        Assert.Equal(0, state.ShovelLevel);
+        Assert.Equal(0, state.Scrapes);
+        Assert.Equal(1234, state.SavedAtMs);
+        Assert.All(state.Owned, owned => Assert.Equal(0, owned));
+    }
+
+    [Fact]
+    public void ScrapeCountsBannerBonusOnce()
+    {
+        IdleState state = new IdleState { Banners = 10, ShovelLevel = 2 };
+        state.Owned[1] = 10;
+        // Shovel: 4 x2. Rate: 10/s x2, of which a lap pays 3%.
+        Assert.Equal(8.6, IdleEconomy.ScrapeValue(state), 6);
+    }
+
+    // The original overflow only happens on the game's runtime; .NET 9 clamps the cast by itself.
+    [Fact]
+    public void HugeLifetimeCapsBannersAndIncomeStaysPositive()
+    {
+        IdleState state = new IdleState { Banners = 5 };
+        state.Earn(5e24);
+        IdleEconomy.Prestige(state);
+        Assert.Equal(IdleEconomy.MAX_BANNERS, state.Banners);
+        Assert.Equal(0, IdleEconomy.BannersToClaim(state));
+        Assert.True(IdleEconomy.ScrapeValue(state) > 0);
+    }
+
+    [Fact]
+    public void NormalizeRepairsOverflowedBanners()
+    {
+        IdleState state = new IdleState { Banners = int.MinValue, Lifetime = 9_000_000, Cash = -500, RunEarned = -500 };
+        state.Normalize();
+        Assert.Equal(3, state.Banners);
+        Assert.Equal(0, state.Cash);
+        Assert.Equal(0, state.RunEarned);
+    }
 }
 
 public class ZamSnakeTests

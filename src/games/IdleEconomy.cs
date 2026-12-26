@@ -32,6 +32,26 @@ public sealed class IdleState
         {
             Cash = 0;
         }
+        // Saves from before the MAX_BANNERS cap could overflow to negative banners, which made all
+        // income negative. Lifetime survived that, so the real count can be worked out again.
+        if (Banners < 0)
+        {
+            Banners = IdleEconomy.BannersEarned(Lifetime);
+            RunEarned = Math.Max(0, RunEarned);
+        }
+    }
+
+    // Back to a brand new game, banners and all.
+    public void Reset(long nowMs)
+    {
+        Cash = 0;
+        RunEarned = 0;
+        Lifetime = 0;
+        Owned = new int[IdleEconomy.Generators.Length];
+        ShovelLevel = 0;
+        Banners = 0;
+        Scrapes = 0;
+        SavedAtMs = nowMs;
     }
 
     public void Earn(double amount)
@@ -81,6 +101,7 @@ public static class IdleEconomy
     public const double OFFLINE_CAP_SECONDS = 24 * 3600;
     public const double BANNER_BONUS = 0.1;
     public const double BANNER_UNIT = 1_000_000;
+    public const int MAX_BANNERS = int.MaxValue;
 
     public static double Cost(int generator, int owned)
     {
@@ -165,10 +186,11 @@ public static class IdleEconomy
     }
 
     // A scrape pays a doubling base per shovel level, plus a slice of the per-second rate so it
-    // stays worth pressing late in the game.
+    // stays worth pressing late in the game. The rate already includes the banner bonus; applying it
+    // twice makes laps pay with the square of banners, and earnings run away within an hour.
     public static double ScrapeValue(IdleState state)
     {
-        return (Math.Pow(2, state.ShovelLevel) + 0.03 * TotalRate(state)) * BannerMultiplier(state.Banners);
+        return Math.Pow(2, state.ShovelLevel) * BannerMultiplier(state.Banners) + 0.03 * TotalRate(state);
     }
 
     public static double ShovelCost(int level)
@@ -185,10 +207,11 @@ public static class IdleEconomy
         return rate * Math.Min(secondsAway, OFFLINE_CAP_SECONDS);
     }
 
-    // Banners are worth the square root of all-time earnings, in millions.
+    // Banners are worth the square root of all-time earnings, in millions. Capped before the cast:
+    // in the game's runtime a double too big for an int turns into int.MinValue.
     public static int BannersEarned(double lifetime)
     {
-        return lifetime <= 0 ? 0 : (int)Math.Floor(Math.Sqrt(lifetime / BANNER_UNIT));
+        return lifetime <= 0 ? 0 : (int)Math.Min(MAX_BANNERS, Math.Floor(Math.Sqrt(lifetime / BANNER_UNIT)));
     }
 
     public static int BannersToClaim(IdleState state)

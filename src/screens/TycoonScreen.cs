@@ -19,6 +19,7 @@ public class TycoonScreen : PhoneScreen
         Generator,
         Teaser,
         Prestige,
+        Reset,
     }
 
     class RowRef
@@ -79,6 +80,7 @@ public class TycoonScreen : PhoneScreen
     float goldenUntil = -1;
     bool pulsing;
     float sellArmedUntil = -1;
+    float resetArmedUntil = -1;
     string welcome;
     float welcomeUntil = -1;
 
@@ -172,6 +174,7 @@ public class TycoonScreen : PhoneScreen
         {
             PrestigeRow();
         }
+        ResetRow();
         Ui.ApplyGaps(Root);
         Refresh();
     }
@@ -299,6 +302,11 @@ public class TycoonScreen : PhoneScreen
         MakeRow(RowKind.Prestige, -1, "prestige", Sell, Tile("banner", Glyph.Bank, out _));
     }
 
+    void ResetRow()
+    {
+        MakeRow(RowKind.Reset, -1, "reset", ArmReset, Tile("reset", Glyph.Cross, out _));
+    }
+
     // ---- Updating labels ----
 
     void Refresh()
@@ -310,7 +318,7 @@ public class TycoonScreen : PhoneScreen
         double total = IdleEconomy.TotalRate(state);
         balance.text = "$" + IdleEconomy.Format(state.Cash);
         rate.text = "+$" + IdleEconomy.Format(total, true) + " / sec";
-        banners.text = state.Banners > 0 ? $"{state.Banners} banners  +{state.Banners * 10}%" : "";
+        banners.text = state.Banners > 0 ? $"{IdleEconomy.Format(state.Banners)} banners  +{IdleEconomy.Format(state.Banners * 10.0)}%" : "";
         modePill.text = BuyModes[buyMode] == 0 ? "Buy MAX" : "Buy x" + BuyModes[buyMode];
 
         bool golden = GoldenActive;
@@ -364,9 +372,31 @@ public class TycoonScreen : PhoneScreen
                         int claim = IdleEconomy.BannersToClaim(state);
                         bool armed = Time.unscaledTime < sellArmedUntil;
                         row.Title.text = armed ? "Sure? Enter again to sell" : "Sell the Rink";
-                        row.Sub.text = claim > 0 ? $"Start over with +{claim} championship banners. Each one is +10% forever." : "Earn more to win a banner. Next one at $" + IdleEconomy.Format(Math.Pow(IdleEconomy.BannersEarned(state.Lifetime) + 1, 2) * IdleEconomy.BANNER_UNIT) + " all-time.";
-                        row.Cost.text = claim > 0 ? "+" + claim : "";
+                        if (claim > 0)
+                        {
+                            row.Sub.text = $"Start over with +{IdleEconomy.Format(claim)} championship banners. Each one is +10% forever.";
+                        }
+                        else if (state.Banners >= IdleEconomy.MAX_BANNERS)
+                        {
+                            row.Sub.text = "You have won every banner there is.";
+                        }
+                        else
+                        {
+                            row.Sub.text = "Earn more to win a banner. Next one at $" + IdleEconomy.Format(Math.Pow(IdleEconomy.BannersEarned(state.Lifetime) + 1.0, 2) * IdleEconomy.BANNER_UNIT) + " all-time.";
+                        }
+                        row.Cost.text = claim > 0 ? "+" + IdleEconomy.Format(claim) : "";
                         row.Cost.style.color = row.Selected ? Color.white : Ui.Amber;
+                        break;
+                    }
+                case RowKind.Reset:
+                    {
+                        if (!row.Selected)
+                        {
+                            resetArmedUntil = -1;
+                        }
+                        bool armed = Time.unscaledTime < resetArmedUntil;
+                        row.Title.text = armed ? "Erase everything?" : "Start Over";
+                        row.Sub.text = armed ? "Press Right to erase. This can't be undone." : "Erases it all, banners included.";
                         break;
                     }
             }
@@ -395,8 +425,15 @@ public class TycoonScreen : PhoneScreen
 
     public override void Navigate(Nav direction)
     {
+        // A different key from the one that asks, so mashing Enter can never erase a game.
+        if (direction == Nav.Right && Time.unscaledTime < resetArmedUntil && FindRow(RowKind.Reset, -1)?.Selected == true)
+        {
+            ResetGame();
+            return;
+        }
         if (direction == Nav.Left || direction == Nav.Right)
         {
+            resetArmedUntil = -1;
             buyMode = (buyMode + (direction == Nav.Right ? 1 : BuyModes.Length - 1)) % BuyModes.Length;
             Phone.Audio.Tap();
             Paint.Bump(modePill, 0.15f);
@@ -526,6 +563,36 @@ public class TycoonScreen : PhoneScreen
         IdleEconomy.Prestige(state);
         Phone.Audio.Receive();
         Save();
+        Select(0);
+        Rebuild();
+    }
+
+    void ArmReset()
+    {
+        resetArmedUntil = Time.unscaledTime + 5f;
+        Refresh();
+    }
+
+    void ResetGame()
+    {
+        resetArmedUntil = -1;
+        sellArmedUntil = -1;
+        goldenUntil = -1;
+        welcomeUntil = -1;
+        // Keep the old game next to the save, in case someone regrets it and asks.
+        Accrue();
+        Save();
+        try
+        {
+            File.Copy(SavePath, SavePath + ".bak", true);
+        }
+        catch (Exception e)
+        {
+            Plugin.LogError($"Could not back up Zam Tycoon before starting over: {e.Message}");
+        }
+        state.Reset(NowMs());
+        Save();
+        Phone.Audio.Receive();
         Select(0);
         Rebuild();
     }
