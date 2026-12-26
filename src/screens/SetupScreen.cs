@@ -53,26 +53,16 @@ public class SetupScreen : PhoneScreen
         }
 
         string currentTag = PhoneNumber.Tag(Data.MyNumber);
-        Section("Communities");
+        SectionLabel("Communities");
         foreach (AreaCode area in Data.AreaCodes.Where(a => a.Kind == "community"))
         {
             AreaRow(area, currentTag);
         }
-        Section("General");
+        SectionLabel("General");
         foreach (AreaCode area in Data.AreaCodes.Where(a => a.Kind != "community"))
         {
             AreaRow(area, currentTag);
         }
-    }
-
-    void Section(string title)
-    {
-        Label label = Ui.Label(title.ToUpperInvariant(), 10, Ui.Muted, FontStyle.Bold);
-        label.style.letterSpacing = 1;
-        label.style.marginTop = 10;
-        label.style.marginBottom = 4;
-        label.style.marginLeft = 10;
-        Scroll.Add(label);
     }
 
     void AreaRow(AreaCode area, string currentTag)
@@ -132,33 +122,24 @@ public class SettingsScreen : PhoneScreen
         List();
         bool dnd = Phone.Config.doNotDisturb;
         string myStatus = Phone.Social.MyStatus;
-        ListRow(Icons.Make(Glyph.Smile, 20, Ui.Amber), "Status", myStatus != "" ? myStatus : "Set a line your contacts see", "", () => View.Push(new StatusScreen(Phone)), "status");
         PhoneConfig config = Phone.Config;
-        ChoiceRow(Icons.Make(Glyph.Moon, 20, Ui.Purple), "Do Not Disturb", dnd ? "No ringtones, yours or other players', and silent texts" : "Calls ring, texts make a sound", OnOff(dnd), dnd ? 1 : 0, 2, _ => Phone.ToggleDoNotDisturb(), "dnd");
-        ChoiceRow(AppearanceIcons.Swatch(Theme.Current, 26), "Theme", Theme.Current.Blurb, Theme.Current.Name, Theme.All.IndexOf(Theme.Current), Theme.All.Count, i => SetAppearance(Theme.All[i], PhoneShape.Current), "theme", wrap: true);
-        ChoiceRow(AppearanceIcons.Shape(PhoneShape.Current, 30), "Phone style", PhoneShape.Current.Blurb, PhoneShape.Current.Name, PhoneShape.All.IndexOf(PhoneShape.Current), PhoneShape.All.Count, i => SetAppearance(Theme.Current, PhoneShape.All[i]), "shape", wrap: true);
-        int size = Nearest(PhoneSizes, config.phoneScale);
-        ChoiceRow(null, "Phone size", "How much of the screen the phone takes", PhoneSizeNames[size], size, PhoneSizes.Length, i =>
-        {
-            config.phoneScale = PhoneSizes[i];
-            Changed();
-        }, "size");
-        ChoiceRow(null, "Phone side", "Which side of the screen it sits on", config.leftSide ? "Left" : "Right", config.leftSide ? 0 : 1, 2, i =>
-        {
-            config.leftSide = i == 0;
-            Changed();
-        }, "side");
-        ListRow(null, "Controls", "Change the phone's keys", "", () => View.Push(new ControlsScreen(Phone)), "controls");
+        ListRow(Ui.IconTile(Glyph.Smile, Ui.Amber), "Status", myStatus != "" ? myStatus : "Set a line your contacts see", "", () => View.Push(new StatusScreen(Phone)), "status");
+
+        SectionLabel("Sound");
+        ChoiceRow(Ui.IconTile(Glyph.Moon, Ui.Hex("#7d5fff")), "Do Not Disturb", dnd ? "No ringtones in the rink, silent texts" : null, OnOff(dnd), dnd ? 1 : 0, 2, _ => Phone.ToggleDoNotDisturb(), "dnd");
         int ring = Nearest(RingVolumes, config.ringVolume);
-        ChoiceRow(null, "Ring volume", "Ringing and phone sounds", Percent(RingVolumes[ring]), ring, RingVolumes.Length, i =>
+        ChoiceRow(Ui.IconTile(Glyph.Bell, Ui.Red), "Ringer", null, Percent(RingVolumes[ring]), ring, RingVolumes.Length, i =>
         {
             config.ringVolume = RingVolumes[i];
             Phone.Audio.SetVolume(config.ringVolume);
             Changed();
             Phone.Audio.Tap();
         }, "ring");
+        ListRow(Ui.IconTile(Glyph.Piano, Ui.Hex("#ff5f8f")), "Ringtone", "Enter plays it. Yours goes in config/PuckPhone/ringtones", "", () => Phone.Audio.StartRingingPreview(), "ringtone");
+
+        SectionLabel("Calls");
         int call = Nearest(PhoneConfig.CallVolumeSteps, PhoneConfig.ClampCallVolume(config.callVolume));
-        ChoiceRow(null, "Call volume", "How loud people are on calls (Up/Down during a call)", Percent(PhoneConfig.CallVolumeSteps[call]), call, PhoneConfig.CallVolumeSteps.Length, i =>
+        ChoiceRow(Ui.IconTile(Glyph.Speaker, Ui.Green), "Voices", null, Percent(PhoneConfig.CallVolumeSteps[call]), call, PhoneConfig.CallVolumeSteps.Length, i =>
         {
             config.callVolume = PhoneConfig.CallVolumeSteps[i];
             if (Phone.CallVoice != null)
@@ -167,7 +148,7 @@ public class SettingsScreen : PhoneScreen
             }
             Changed();
         }, "callvolume");
-        ChoiceRow(null, "Game sound in calls", "Send a quiet bit of your rink's sound", OnOff(config.rinkAudio), config.rinkAudio ? 1 : 0, 2, i =>
+        ChoiceRow(Ui.IconTile(Glyph.Wave, Ui.Hex("#2aa7b8")), "Rink sound", "They hear a bit of your game", OnOff(config.rinkAudio), config.rinkAudio ? 1 : 0, 2, i =>
         {
             config.rinkAudio = i == 1;
             if (Phone.RinkSound != null)
@@ -176,12 +157,30 @@ public class SettingsScreen : PhoneScreen
             }
             Changed();
         }, "rinkaudio");
-        ListRow(null, "Change area", "Keep your digits, switch your letters", "", () => View.Push(new SetupScreen(Phone, true)));
-        ListRow(null, "Blocked", Data.Blocked.Count == 0 ? "No one" : Data.Blocked.Count + " blocked", "", () => View.Push(new BlockedScreen(Phone)), "blocked");
-        ListRow(null, "Ringtone", "Drop a .wav, .ogg or .mp3 in config/PuckPhone/ringtones", "", () => Phone.Audio.StartRingingPreview());
-        ListRow(Icons.Make(Glyph.Chat, 20, Ui.Blue), "Send feedback", "Report a bug or suggest a feature", "", () => View.Push(new FeedbackScreen(Phone)), "feedback");
-        ListRow(null, "Relay", Data.Connected ? "Connected" : "Not connected", "", null);
-        ListRow(null, "About", Plugin.OsVersion, "", null);
+
+        SectionLabel("Look");
+        ChoiceRow(Ui.IconTile(Glyph.Palette, Ui.Hex("#3d7bff")), "Theme", null, Theme.Current.Name, Theme.All.IndexOf(Theme.Current), Theme.All.Count, i => SetAppearance(Theme.All[i], PhoneShape.Current), "theme", wrap: true);
+        ChoiceRow(Ui.IconTile(Glyph.Phone, Ui.Hex("#5d6672")), "Phone", null, PhoneShape.Current.Name, PhoneShape.All.IndexOf(PhoneShape.Current), PhoneShape.All.Count, i => SetAppearance(Theme.Current, PhoneShape.All[i]), "shape", wrap: true);
+        int size = Nearest(PhoneSizes, config.phoneScale);
+        ChoiceRow(Ui.IconTile(Glyph.Plus, Ui.Hex("#5d6672")), "Size", null, PhoneSizeNames[size], size, PhoneSizes.Length, i =>
+        {
+            config.phoneScale = PhoneSizes[i];
+            Changed();
+        }, "size");
+        ChoiceRow(Ui.IconTile(Glyph.Pin, Ui.Hex("#5d6672")), "Side", null, config.leftSide ? "Left" : "Right", config.leftSide ? 0 : 1, 2, i =>
+        {
+            config.leftSide = i == 0;
+            Changed();
+        }, "side");
+
+        SectionLabel("Phone");
+        ListRow(Ui.IconTile(Glyph.Keyboard, Ui.Hex("#5d6672")), "Controls", null, "", () => View.Push(new ControlsScreen(Phone)), "controls");
+        ListRow(Ui.IconTile(Glyph.Chat, Ui.Hex("#3d7bff")), "Area", "Change the letters, keep your digits", "", () => View.Push(new SetupScreen(Phone, true)), "area");
+        ListRow(Ui.IconTile(Glyph.Block, Ui.Red), "Blocked", null, Data.Blocked.Count == 0 ? "No one" : Data.Blocked.Count.ToString(), () => View.Push(new BlockedScreen(Phone)), "blocked");
+        ListRow(Ui.IconTile(Glyph.Heart, Ui.Hex("#ff5f8f")), "Send feedback", null, "", () => View.Push(new FeedbackScreen(Phone)), "feedback");
+        SectionLabel("About");
+        ListRow(null, "Relay", null, Data.Connected ? "Connected" : "Not connected", null, "relay");
+        ListRow(null, "Version", null, Plugin.OsVersion, null, "about");
     }
 
     static readonly float[] PhoneSizes =

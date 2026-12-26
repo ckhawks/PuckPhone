@@ -22,12 +22,7 @@ public class PhoneSocial : IDisposable
     // Bumped each time one of my stories is posted, so the camera screen knows it went up.
     public int PostedCount;
 
-    // Decoded photos by story id, newest use last; capped so memory stays small.
-    readonly Dictionary<string, Texture2D> images = new Dictionary<string, Texture2D>();
-    readonly List<string> imageOrder = new List<string>();
-    readonly HashSet<string> requested = new HashSet<string>();
-    readonly HashSet<string> gone = new HashSet<string>();
-    const int MAX_IMAGES = 16;
+    readonly RemoteImages images;
 
     StoryCamera camera;
     public StoryCamera Camera => camera ??= new StoryCamera();
@@ -36,17 +31,14 @@ public class PhoneSocial : IDisposable
     {
         this.phone = phone;
         this.send = send;
+        images = new RemoteImages(16, id => send(new JObject { ["type"] = "story_get", ["id"] = id }));
     }
 
     public void Dispose()
     {
         camera?.Dispose();
         camera = null;
-        foreach (Texture2D texture in images.Values)
-        {
-            UnityEngine.Object.Destroy(texture);
-        }
-        images.Clear();
+        images.Dispose();
     }
 
     PhoneData Data => phone.Data;
@@ -73,23 +65,10 @@ public class PhoneSocial : IDisposable
         return Others.Any(s => s.SteamId == steamId && !s.Seen && s.ExpiresAt > now);
     }
 
-    // The photo, or null while it loads (asks the relay once).
-    public Texture2D Image(string id)
-    {
-        if (images.TryGetValue(id, out Texture2D texture))
-        {
-            imageOrder.Remove(id);
-            imageOrder.Add(id);
-            return texture;
-        }
-        if (!gone.Contains(id) && requested.Add(id))
-        {
-            send(new JObject { ["type"] = "story_get", ["id"] = id });
-        }
-        return null;
-    }
+    // The photo, or null while it loads.
+    public Texture2D Image(string id) => images.Get(id);
 
-    public bool IsGone(string id) => gone.Contains(id);
+    public bool IsGone(string id) => images.IsGone(id);
 
     // ---- Actions ----
 
@@ -167,8 +146,7 @@ public class PhoneSocial : IDisposable
         Viewers.Clear();
         Loaded = false;
         Posting = false;
-        gone.Clear();
-        requested.RemoveWhere(id => !images.ContainsKey(id));
+        images.Reconnected();
         Refresh();
     }
 
@@ -207,16 +185,15 @@ public class PhoneSocial : IDisposable
                 phone.View.Notify("Story posted", "Your contacts can see it for 24 hours");
                 break;
             case "story":
-                OnImage(message);
+                images.Receive(Json.Str(message["story"], "id"), Json.Str(message, "jpeg"));
                 break;
             case "story_gone":
             case "story_deleted":
                 string id = Json.Str(message, "id");
-                gone.Add(id);
+                images.MarkGone(id);
                 Others.RemoveAll(s => s.Id == id);
                 Mine.RemoveAll(s => s.Id == id);
                 Viewers.Remove(id);
-                DropImage(id);
                 break;
             case "story_view":
                 string viewed = Json.Str(message, "id");
@@ -253,81 +230,6 @@ public class PhoneSocial : IDisposable
                 break;
         }
         Data.Touch();
-    }
-
-    void OnImage(JObject message)
-    {
-        Story meta = Parse(message["story"]);
-        byte[] jpeg;
-        try
-        {
-            jpeg = Convert.FromBase64String(Json.Str(message, "jpeg"));
-        }
-        catch (FormatException)
-        {
-            return;
-        }
-        // Checked before decoding so a bad upload cannot make us allocate something huge.
-        if (meta.Id == "" || jpeg.Length > 96 * 1024 || !JpegSizeOk(jpeg))
-        {
-            gone.Add(meta.Id);
-            return;
-        }
-        Texture2D texture = new Texture2D(2, 2, TextureFormat.RGB24, false);
-        texture.wrapMode = TextureWrapMode.Clamp;
-        if (!texture.LoadImage(jpeg, true))
-        {
-            UnityEngine.Object.Destroy(texture);
-            gone.Add(meta.Id);
-            return;
-        }
-        DropImage(meta.Id);
-        images[meta.Id] = texture;
-        imageOrder.Add(meta.Id);
-        while (imageOrder.Count > MAX_IMAGES)
-        {
-            DropImage(imageOrder[0]);
-        }
-    }
-
-    void DropImage(string id)
-    {
-        if (images.TryGetValue(id, out Texture2D texture))
-        {
-            UnityEngine.Object.Destroy(texture);
-            images.Remove(id);
-            // Asked again if it is shown again.
-            requested.Remove(id);
-        }
-        imageOrder.Remove(id);
-    }
-
-    // Reads width and height from the SOFn marker; stories are 360x480, allow up to 1024.
-    static bool JpegSizeOk(byte[] data)
-    {
-        if (data.Length < 4 || data[0] != 0xFF || data[1] != 0xD8)
-        {
-            return false;
-        }
-        int i = 2;
-        while (i + 9 < data.Length)
-        {
-            if (data[i] != 0xFF)
-            {
-                return false;
-            }
-            byte marker = data[i + 1];
-            int length = (data[i + 2] << 8) | data[i + 3];
-            bool sof = marker >= 0xC0 && marker <= 0xCF && marker != 0xC4 && marker != 0xC8 && marker != 0xCC;
-            if (sof)
-            {
-                int height = (data[i + 5] << 8) | data[i + 6];
-                int width = (data[i + 7] << 8) | data[i + 8];
-                return width > 0 && height > 0 && width <= 1024 && height <= 1024;
-            }
-            i += 2 + length;
-        }
-        return false;
     }
 
     static Story Parse(JToken token)

@@ -20,8 +20,9 @@ public class ChatScreen : PhoneScreen
     {
         Data.ChatUnread = 0;
         Header("Chat");
-        Label note = Ui.Label("Everyone with PuckPhone. Be nice; lines can be reported.", 11, Ui.Muted);
+        Label note = Ui.Wrapped(Ui.Label("Everyone with PuckPhone. Be nice; lines can be reported.", 12, Ui.Muted));
         note.style.marginLeft = 16;
+        note.style.marginRight = 16;
         note.style.marginBottom = 6;
         Root.Add(note);
         List();
@@ -37,9 +38,9 @@ public class ChatScreen : PhoneScreen
             Ui.Padding(row, 5, 10);
             Ui.Radius(row, 10);
             (Color nameColor, Color _) = Ui.AvatarColors(line.From);
-            Label name = Ui.Label(line.Name + (line.From == Data.MySteamId ? " (you)" : ""), 11, nameColor, FontStyle.Bold);
+            Label name = Ui.Label(line.Name + (line.From == Data.MySteamId ? " (you)" : ""), 12, nameColor, FontStyle.Bold);
             row.Add(name);
-            Label body = Ui.Wrapped(Ui.Label(line.Body, 13, Ui.Text));
+            Label body = Ui.Wrapped(Ui.Label(line.Body, 14, Ui.Text));
             body.style.marginTop = 1;
             row.Add(body);
             Scroll.Add(row);
@@ -58,24 +59,18 @@ public class ChatScreen : PhoneScreen
             }, null, "line:" + line.Id);
         }
 
-        VisualElement typeRow = Ui.Row(8);
-        typeRow.style.height = 36;
-        typeRow.style.flexShrink = 0;
-        typeRow.style.marginLeft = 10;
-        typeRow.style.marginRight = 10;
-        typeRow.style.marginTop = 6;
-        typeRow.style.marginBottom = 24;
-        Ui.Padding(typeRow, 0, 14);
-        Ui.Radius(typeRow, 18);
-        Ui.Border(typeRow, 1.5f, new Color(Ui.Blue.r, Ui.Blue.g, Ui.Blue.b, 0.55f));
-        Label typeLabel = Ui.Label("Type message...", 13, Ui.Blue);
-        typeRow.Add(typeLabel);
-        Root.Add(typeRow);
-        AddItem(typeRow, () => View.BeginTyping("Message everyone", typed => Phone.SendChat(typed)), (element, on) =>
-        {
-            element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
-            typeLabel.style.color = on ? Ui.OnAccent : Ui.Blue;
-        }, "type");
+        VisualElement bar = Ui.Row();
+        bar.style.flexShrink = 0;
+        bar.style.backgroundColor = Ui.Surface;
+        bar.style.borderTopWidth = 1;
+        bar.style.borderTopColor = Ui.Divider;
+        Ui.Padding(bar, 8, 8);
+        bar.style.paddingBottom = PhoneShape.Current.HomeBar ? 20 : 8;
+        Root.Add(bar);
+        Scroll.style.marginBottom = 0;
+        bool writing = View.TypingInline;
+        VisualElement field = ThreadScreen.MessageField(bar, "Message everyone", writing, View);
+        AddItem(field, () => View.BeginTyping("Message everyone", typed => Phone.SendChat(typed), inline: true), writing ? (_, _) => { } : ThreadScreen.FieldHighlight, "type");
 
         // Start on the typing row; stay at the bottom as new lines arrive unless scrolled up.
         if (!selectedTyping || shownCount != lines.Count && SelectedIndex >= ItemCount - 2)

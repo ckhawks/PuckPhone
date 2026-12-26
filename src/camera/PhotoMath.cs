@@ -103,6 +103,13 @@ public static class PhotoMath
         }
     }
 
+    // The largest size with the same shape that fits the box, without enlarging.
+    public static (int width, int height) FitInside(int width, int height, int maxWidth, int maxHeight)
+    {
+        double scale = Math.Min(1.0, Math.Min((double)maxWidth / width, (double)maxHeight / height));
+        return (Math.Max(1, (int)Math.Round(width * scale)), Math.Max(1, (int)Math.Round(height * scale)));
+    }
+
     // Box-filter downscale by averaging each destination pixel's source block.
     public static byte[] Downscale(byte[] rgba, int width, int height, int toWidth, int toHeight)
     {

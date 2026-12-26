@@ -77,6 +77,8 @@ public class PhoneView : IDisposable
 
     // Typing box.
     bool typing;
+    // The visible screen draws the text in its own message field; there is no separate box.
+    bool typingInline;
     // Settings > Controls waiting for the next key press.
     Action<Key> keyCapture;
     int keyCaptureFrame = -1;
@@ -155,11 +157,12 @@ public class PhoneView : IDisposable
         Ui.Abs(banner, top: 46, left: 8, right: 8);
         Ui.Radius(banner, 16);
         Ui.Padding(banner, 9, 12);
-        banner.style.backgroundColor = new Color(0.17f, 0.18f, 0.22f, 0.97f);
+        // Solid: the game blends in linear color, where even a few percent of a bright avatar shows.
+        banner.style.backgroundColor = new Color(0.17f, 0.18f, 0.22f, 1f);
         Ui.Border(banner, 1, new Color(1, 1, 1, 0.08f));
         // Notifications stay dark in every theme, so their text is fixed white.
-        bannerTitle = Ui.Label("", 12, Color.white, FontStyle.Bold);
-        bannerBody = Ui.Label("", 12, new Color(0.85f, 0.86f, 0.9f));
+        bannerTitle = Ui.Label("", 13, Color.white, FontStyle.Bold);
+        bannerBody = Ui.Label("", 13, new Color(0.85f, 0.86f, 0.9f));
         banner.Add(bannerTitle);
         banner.Add(bannerBody);
         banner.style.display = DisplayStyle.None;
@@ -170,7 +173,7 @@ public class PhoneView : IDisposable
         toast.style.width = 300;
         Ui.Radius(toast, 16);
         Ui.Padding(toast, 10, 14);
-        toast.style.backgroundColor = new Color(0.12f, 0.13f, 0.16f, 0.96f);
+        toast.style.backgroundColor = new Color(0.12f, 0.13f, 0.16f, 1f);
         Ui.Border(toast, 1, new Color(1, 1, 1, 0.08f));
         VisualElement toastRow = Ui.Row(10);
         VisualElement toastIcon = Ui.Box();
@@ -190,7 +193,7 @@ public class PhoneView : IDisposable
         toastText.Add(toastBody);
         toastRow.Add(toastText);
         toast.Add(toastRow);
-        toastHint = Ui.Label("", 10, new Color(0.56f, 0.58f, 0.62f, 1f));
+        toastHint = Ui.Label("", 11, new Color(0.56f, 0.58f, 0.62f, 1f));
         toastHint.style.marginTop = 4;
         toastHint.style.alignSelf = Align.FlexEnd;
         toast.Add(toastHint);
@@ -567,7 +570,8 @@ public class PhoneView : IDisposable
     // A UI Toolkit TextField never gets keyboard focus here: the game only routes key events to
     // its panel while one of its own views has focus.
     // typingTo: the thread peer to show a "..." bubble to while the box is open.
-    public void BeginTyping(string placeholder, Action<string> submit, string typingTo = null)
+    // inline: the screen has a field of its own. It rebuilds now and calls ShowTypingIn from Build.
+    public void BeginTyping(string placeholder, Action<string> submit, string typingTo = null, bool inline = false)
     {
         CancelTyping();
         typeSubmit = submit;
@@ -575,6 +579,29 @@ public class PhoneView : IDisposable
         phone.SetTyping(typeTo, true);
         typeText.Clear();
         typePlaceholder = placeholder;
+        typingInline = inline;
+        if (!inline)
+        {
+            MakeTypeBox();
+        }
+
+        typing = true;
+        typingStartedFrame = Time.frameCount;
+        Keyboard keyboard = Keyboard.current;
+        if (keyboard != null)
+        {
+            keyboard.onTextInput += OnTextInput;
+            typingKeyboard = keyboard;
+        }
+        RefreshTypeLabel();
+        if (inline)
+        {
+            Visible?.Rebuild();
+        }
+    }
+
+    void MakeTypeBox()
+    {
         typeBox = Ui.Abs(Ui.Box(), left: 10 + (landscape ? PhoneShape.Current.LandscapeInset : 0), right: 10, bottom: landscape ? 10 : 18);
         Ui.Radius(typeBox, 18);
         Ui.Padding(typeBox, 9, 12);
@@ -585,19 +612,21 @@ public class PhoneView : IDisposable
         // Typed text is shown as-is, never parsed as rich text tags.
         typeLabel.enableRichText = false;
         typeBox.Add(typeLabel);
-        Label hint = Ui.Label("Enter to send  ·  Esc to cancel", 10, Ui.Muted);
+        Label hint = Ui.Label("Enter to send  ·  Esc to cancel", 11, Ui.Muted);
         hint.style.marginTop = 4;
         typeBox.Add(hint);
         face.Add(typeBox);
+    }
 
-        typing = true;
-        typingStartedFrame = Time.frameCount;
-        Keyboard keyboard = Keyboard.current;
-        if (keyboard != null)
-        {
-            keyboard.onTextInput += OnTextInput;
-            typingKeyboard = keyboard;
-        }
+    // Whether the visible screen should draw its field as the one being typed in.
+    public bool TypingInline => typing && typingInline;
+
+    // From a screen's Build, while TypingInline: the label that shows the text.
+    public void ShowTypingIn(Label label)
+    {
+        // Typed text is shown as-is, never parsed as rich text tags.
+        label.enableRichText = false;
+        typeLabel = label;
         RefreshTypeLabel();
     }
 
@@ -823,6 +852,12 @@ public class PhoneView : IDisposable
         typeLabel = null;
         typeSubmit = null;
         typeText.Clear();
+        if (typingInline)
+        {
+            typingInline = false;
+            // Back to an ordinary field.
+            Visible?.Rebuild();
+        }
     }
 
     // ---- Per frame ----
@@ -921,7 +956,7 @@ public class PhoneView : IDisposable
         TextElement withFont = root.Query<TextElement>().Where(t => t != null && t.panel != null && (t.resolvedStyle.unityFontDefinition.fontAsset != null || t.resolvedStyle.unityFontDefinition.font != null)).First();
         if (withFont != null)
         {
-            overlay.style.unityFontDefinition = withFont.resolvedStyle.unityFontDefinition;
+            PhoneFont.Apply(overlay, withFont.resolvedStyle.unityFontDefinition);
             fontSource = withFont.name ?? "found";
         }
     }

@@ -21,6 +21,7 @@ public class PhoneRuntime : MonoBehaviour
     public PhoneDating Dating { get; private set; }
     // Status line and stories (src/social).
     public PhoneSocial Social { get; private set; }
+    public PhonePhotos Photos { get; private set; }
     // Off on servers running PuckPhoneJammer.
     public Jammer Jammer { get; private set; }
     // Apps other mods added.
@@ -67,6 +68,7 @@ public class PhoneRuntime : MonoBehaviour
         relay = new RelayClient(Config.relayUrl);
         relay.Start();
         Social = new PhoneSocial(this, message => relay.Send(message));
+        Photos = new PhonePhotos(this, message => relay.Send(message));
         Jammer = new Jammer(OnJammed);
         Apps = new ModApps(this);
         authInitAt = Time.unscaledTime + 1f;
@@ -125,6 +127,7 @@ public class PhoneRuntime : MonoBehaviour
         Emotes?.Dispose();
         Avatars?.Dispose();
         Social?.Dispose();
+        Photos?.Dispose();
         Jammer?.Dispose();
         View?.Dispose();
         Apps?.Dispose();
@@ -779,6 +782,11 @@ public class PhoneRuntime : MonoBehaviour
             case "welcome":
                 OnWelcome(message);
                 Social.OnWelcome(message);
+                Photos.OnWelcome();
+                break;
+            case "photo":
+            case "photo_gone":
+                Photos.Handle(type, message);
                 break;
             case "status":
             case "stories":
@@ -1226,7 +1234,7 @@ public class PhoneRuntime : MonoBehaviour
         Data.Unread[peer] = (Data.Unread.TryGetValue(peer, out int count) ? count : 0) + 1;
         Data.Touch();
         Audio.Receive();
-        View.Notify(Data.ContactOrStranger(peer).Name, text.Body);
+        View.Notify(Data.ContactOrStranger(peer).Name, text.Preview);
     }
 
     public void ToggleDoNotDisturb()

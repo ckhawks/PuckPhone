@@ -31,5 +31,6 @@ public static class Cleanup
         ChessAiSave.Reset();
         Textures.Reset();
         Wallpapers.Reset();
+        PhoneFont.Reset();
     }
 }

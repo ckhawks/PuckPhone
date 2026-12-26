@@ -44,7 +44,7 @@ public class EmotePickerScreen : PhoneScreen
             Ui.Padding(cell, 6, 2);
             Ui.Radius(cell, 12);
             cell.Add(Phone.Emotes.Make(Data.MySteamId, name, 40));
-            Label label = Ui.Label(name, 9, Ui.Muted);
+            Label label = Ui.Label(name, 11, Ui.Muted);
             label.style.marginTop = 3;
             label.style.maxWidth = 60;
             cell.Add(label);

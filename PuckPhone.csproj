@@ -32,6 +32,10 @@
     </Reference>
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="assets\fonts\*.ttf" LogicalName="PuckPhone.fonts.%(Filename)%(Extension)" />
+  </ItemGroup>
+
   <!-- PhoneOS build number = git commit count, so it only ever goes up and matches on any machine. -->
   <Target Name="GenerateBuildInfo" BeforeTargets="CoreCompile">
     <Exec Command="git rev-list --count HEAD" ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="low">

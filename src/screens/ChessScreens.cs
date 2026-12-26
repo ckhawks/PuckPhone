@@ -128,11 +128,11 @@ public class ChessLobbyScreen : PhoneScreen
         Level(ChessLevel.Medium, "Medium", "Looks a couple of moves ahead");
         Level(ChessLevel.Hard, "Hard", "Searches deep and plays to win");
         string[] colors = { "White", "Black", "Random" };
-        ListRow(ChessPieces.Icon(playAs == 1 ? Pc.Pawn | Pc.Black : Pc.Pawn, 34), "Play as " + colors[playAs], "Enter to change", "", () =>
+        ChoiceRow(ChessPieces.Icon(playAs == 1 ? Pc.Pawn | Pc.Black : Pc.Pawn, 34), "Play as", null, colors[playAs], playAs, colors.Length, i =>
         {
-            playAs = (playAs + 1) % 3;
+            playAs = i;
             Rebuild();
-        }, "color");
+        }, "color", wrap: true);
 
         SectionLabel("Friends");
         VisualElement plus = Ui.Box();

@@ -155,6 +155,46 @@ public sealed class StoryCamera : IDisposable
         still.ReadPixels(new Rect(0, 0, WIDTH, HEIGHT), 0, 0);
         still.Apply();
         RenderTexture.active = previous;
+        return Encode(still);
+    }
+
+    // A saved photo at story size (its shape kept, never enlarged). Returns the JPEG (or null)
+    // and the still to show.
+    public static byte[] Shrink(Texture photo, out Texture2D still)
+    {
+        (int width, int height) = PhotoMath.FitInside(photo.width, photo.height, WIDTH, HEIGHT);
+        RenderTexture previous = RenderTexture.active;
+        RenderTexture small = null;
+        Texture source = photo;
+        int w = photo.width;
+        int h = photo.height;
+        // Halved step by step: one big jump would skip pixels and look jagged.
+        do
+        {
+            w = Mathf.Max(width, w / 2);
+            h = Mathf.Max(height, h / 2);
+            RenderTexture next = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);
+            next.filterMode = FilterMode.Bilinear;
+            Graphics.Blit(source, next);
+            if (small != null)
+            {
+                RenderTexture.ReleaseTemporary(small);
+            }
+            small = next;
+            source = next;
+        }
+        while (w > width || h > height);
+        RenderTexture.active = small;
+        still = new Texture2D(width, height, TextureFormat.RGB24, false);
+        still.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+        still.Apply();
+        RenderTexture.active = previous;
+        RenderTexture.ReleaseTemporary(small);
+        return Encode(still);
+    }
+
+    static byte[] Encode(Texture2D still)
+    {
         byte[] jpeg = null;
         foreach (int quality in new[] { 70, 60, 50, 40, 30 })
         {

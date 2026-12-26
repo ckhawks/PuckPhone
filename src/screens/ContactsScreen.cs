@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
@@ -9,50 +10,32 @@ public enum ContactsMode
 {
     Browse,
     PickForMessage,
+    PickForPhoto,
 }
 
 public class ContactsScreen : PhoneScreen
 {
     readonly ContactsMode mode;
+    bool selectedOnce;
+    // PickForPhoto: what to do with the chosen contact.
+    readonly Action<string> picked;
 
-    public ContactsScreen(PhoneRuntime phone, ContactsMode mode) : base(phone)
+    public ContactsScreen(PhoneRuntime phone, ContactsMode mode, Action<string> picked = null) : base(phone)
     {
         this.mode = mode;
+        this.picked = picked;
     }
 
     protected override void Build()
     {
-        Header(mode == ContactsMode.PickForMessage ? "New message" : "Contacts");
+        Header(mode == ContactsMode.PickForMessage ? "New message" : mode == ContactsMode.PickForPhoto ? "Send to" : "Contacts");
         ErrorLine();
         List();
 
-        VisualElement plus = Ui.Box();
-        Ui.Size(plus, 36, 36);
-        Ui.Radius(plus, 18);
-        plus.style.backgroundColor = Ui.SurfaceRaised;
-        plus.style.alignItems = Align.Center;
-        plus.style.justifyContent = Justify.Center;
-        plus.Add(Icons.Make(Glyph.Plus, 18, Ui.Blue));
-        ListRow(plus, "Add number", "Like TRL-48217", "", () =>
+        if (mode != ContactsMode.PickForPhoto)
         {
-            View.BeginTyping("Number, like TRL-48217", text =>
-            {
-                string number = PhoneNumber.Normalize(text);
-                if (number == null)
-                {
-                    Data.LastError = "That is not a PuckPhone number. They look like TRL-48217.";
-                    Data.Touch();
-                    return;
-                }
-                if (number == Data.MyNumber)
-                {
-                    Data.LastError = "That is your own number.";
-                    Data.Touch();
-                    return;
-                }
-                Phone.AddContact(number);
-            });
-        });
+            AddNumberRow();
+        }
 
         if (mode == ContactsMode.Browse)
         {
@@ -71,6 +54,11 @@ public class ContactsScreen : PhoneScreen
             SectionLabel("Requests");
             foreach (Contact asker in Data.IncomingRequests.Values.ToList())
             {
+                if (!selectedOnce)
+                {
+                    selectedOnce = true;
+                    Select(ItemCount);
+                }
                 string id = asker.SteamId;
                 VisualElement row = ListRow(Ui.Avatar(id, asker.Name, 36), asker.Name, asker.Number + "  ·  wants to add you", "", () => View.Push(new RequestScreen(Phone, id)), "request:" + id);
                 if (LastSubtitle != null)
@@ -103,18 +91,29 @@ public class ContactsScreen : PhoneScreen
         }
         foreach (Contact contact in contacts)
         {
-            string subtitle = contact.Number + "  ·  " + contact.Presence();
+            // Where they are; the number is on their page.
+            string subtitle = contact.Presence();
             if (contact.StatusText != "")
             {
-                subtitle = contact.StatusText + "\n" + subtitle;
+                subtitle += "\n" + contact.StatusText;
             }
             VisualElement avatar = Ui.Avatar(contact.SteamId, contact.Name, 36);
             Ui.AddStatusDot(avatar, contact, 11);
+            if (!selectedOnce)
+            {
+                // Open on a person, not on the buttons above them.
+                selectedOnce = true;
+                Select(ItemCount);
+            }
             ListRow(avatar, contact.Name, subtitle, "", () =>
             {
                 if (mode == ContactsMode.PickForMessage)
                 {
                     View.ReplaceTop(new ThreadScreen(Phone, contact.SteamId));
+                }
+                else if (mode == ContactsMode.PickForPhoto)
+                {
+                    picked(contact.SteamId);
                 }
                 else
                 {
@@ -122,6 +121,37 @@ public class ContactsScreen : PhoneScreen
                 }
             }, contact.SteamId);
         }
+    }
+
+    void AddNumberRow()
+    {
+        VisualElement plus = Ui.Box();
+        Ui.Size(plus, 36, 36);
+        Ui.Radius(plus, 18);
+        plus.style.backgroundColor = Ui.SurfaceRaised;
+        plus.style.alignItems = Align.Center;
+        plus.style.justifyContent = Justify.Center;
+        plus.Add(Icons.Make(Glyph.Plus, 18, Ui.Blue));
+        ListRow(plus, "Add number", "Like TRL-48217", "", () =>
+        {
+            View.BeginTyping("Number, like TRL-48217", text =>
+            {
+                string number = PhoneNumber.Normalize(text);
+                if (number == null)
+                {
+                    Data.LastError = "That is not a PuckPhone number. They look like TRL-48217.";
+                    Data.Touch();
+                    return;
+                }
+                if (number == Data.MyNumber)
+                {
+                    Data.LastError = "That is your own number.";
+                    Data.Touch();
+                    return;
+                }
+                Phone.AddContact(number);
+            });
+        });
     }
 }
 
@@ -143,25 +173,29 @@ public class ContactScreen : PhoneScreen
             contact = blockedInfo;
         }
 
+        // Scrolls, for short phones and long status lines.
+        List();
+        bool small = PhoneShape.Current.Short;
         VisualElement top = Ui.Box();
         top.style.alignItems = Align.Center;
-        top.style.marginTop = 24;
-        top.style.marginBottom = 22;
-        top.Add(Ui.Avatar(contact.SteamId, contact.Name, 88));
-        Label name = Ui.Label(contact.Name, 22, Ui.Text, FontStyle.Bold);
-        name.style.marginTop = 12;
+        top.style.flexShrink = 0;
+        top.style.marginTop = small ? 6 : 24;
+        top.style.marginBottom = small ? 10 : 20;
+        top.Add(Ui.Avatar(contact.SteamId, contact.Name, small ? 56 : 88));
+        Label name = Ui.Label(contact.Name, small ? 18 : 22, Ui.Text, FontStyle.Bold);
+        name.style.marginTop = small ? 7 : 12;
         top.Add(name);
         Label number = Ui.Label(contact.Number, 14, Ui.Muted);
         number.style.letterSpacing = 1;
         number.style.marginTop = 3;
         top.Add(number);
-        Label status = Ui.Label(contact.Presence(), 12, Ui.StatusColor(contact));
+        Label status = Ui.Label(contact.Presence(), 13, Ui.StatusTextColor(contact));
         status.style.marginTop = 6;
         top.Add(status);
         if (contact.StatusText != "")
         {
             // Their status line in a soft bubble, like a profile note.
-            Label note = Ui.Wrapped(Ui.Label(contact.StatusText, 12, Ui.Text));
+            Label note = Ui.Wrapped(Ui.Label(contact.StatusText, 13, Ui.Text));
             note.style.unityFontStyleAndWeight = FontStyle.Italic;
             note.style.unityTextAlign = TextAnchor.MiddleCenter;
             note.style.marginTop = 10;
@@ -171,11 +205,13 @@ public class ContactScreen : PhoneScreen
             note.style.backgroundColor = Ui.Surface;
             top.Add(note);
         }
-        Root.Add(top);
+        Scroll.Add(top);
 
-        VisualElement actions = Ui.Row(14);
-        actions.style.justifyContent = Justify.Center;
-        Root.Add(actions);
+        VisualElement actions = Ui.Row(6);
+        actions.style.flexShrink = 0;
+        actions.style.marginLeft = 6;
+        actions.style.marginRight = 6;
+        Scroll.Add(actions);
         Action(actions, "Message", Glyph.Chat, Ui.Blue, () => View.Push(new ThreadScreen(Phone, steamId)));
         Action(actions, "FaceTime", Glyph.Video, Ui.Green, () => Phone.StartCall(steamId));
         // Not a contact yet: offer to add (or accept), so people you have talked to are one press away.
@@ -215,10 +251,11 @@ public class ContactScreen : PhoneScreen
         if (steamId != "bot-test-buddy")
         {
             VisualElement safety = Ui.Box();
-            safety.style.marginTop = 26;
-            safety.style.marginLeft = 16;
-            safety.style.marginRight = 16;
-            Root.Add(safety);
+            safety.style.flexShrink = 0;
+            safety.style.marginTop = small ? 12 : 24;
+            safety.style.marginLeft = 8;
+            safety.style.marginRight = 8;
+            Scroll.Add(safety);
             bool blocked = Data.Blocked.ContainsKey(steamId);
             if (Data.Contacts.ContainsKey(steamId))
             {
@@ -311,9 +348,10 @@ public class ContactScreen : PhoneScreen
     {
         VisualElement cell = Ui.Box();
         cell.style.alignItems = Align.Center;
-        cell.style.width = 96;
-        Ui.Padding(cell, 12, 0);
-        Ui.Radius(cell, 16);
+        cell.style.flexGrow = 1;
+        cell.style.flexBasis = 0;
+        Ui.Padding(cell, 10, 0);
+        Ui.Radius(cell, 14);
         VisualElement circle = Ui.Box();
         Ui.Size(circle, 48, 48);
         Ui.Radius(circle, 24);
@@ -326,7 +364,7 @@ public class ContactScreen : PhoneScreen
         text.style.marginTop = 6;
         cell.Add(text);
         row.Add(cell);
-        AddItem(cell, action, (element, on) => element.style.backgroundColor = on ? Ui.SurfaceRaised : new Color(0, 0, 0, 0));
+        AddItem(cell, action, RowHighlight);
     }
 }
 

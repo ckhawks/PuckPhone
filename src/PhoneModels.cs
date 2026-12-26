@@ -76,6 +76,11 @@ public class TextMessage
     public string To;
     public string Body;
     public long At;
+    // Id of an attached picture (PhonePhotos), empty for plain texts. Body is then "[Photo]".
+    public string Photo = "";
+
+    // One line for lists and notifications.
+    public string Preview => Photo != "" ? "Sent a photo" : Body;
 }
 
 public enum CallPhase
@@ -142,6 +147,7 @@ public static class Json
             To = Str(token, "to"),
             Body = Str(token, "body"),
             At = token?["at"]?.Type == JTokenType.Integer ? (long)token["at"] : 0,
+            Photo = Str(token, "photo"),
         };
     }
 

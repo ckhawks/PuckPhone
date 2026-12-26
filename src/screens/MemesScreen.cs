@@ -44,7 +44,7 @@ public class MemesScreen : PhoneScreen
         Meme meme = memes[index];
 
         string total = Data.MemesMore ? memes.Count + "+" : memes.Count.ToString();
-        Label when = Ui.Label("Daily meme  ·  " + (meme.ShownAt > 0 ? MessagesScreen.Ago(meme.ShownAt) + " ago" : "") + "  ·  " + (index + 1) + "/" + total, 11, Ui.Muted);
+        Label when = Ui.Label("Daily meme  ·  " + (meme.ShownAt > 0 ? MessagesScreen.Ago(meme.ShownAt) + " ago" : "") + "  ·  " + (index + 1) + "/" + total, 12, Ui.Muted);
         when.style.marginLeft = 16;
         when.style.marginBottom = 8;
         Root.Add(when);

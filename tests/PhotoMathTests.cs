@@ -95,4 +95,18 @@ public class PhotoMathTests
         Assert.Equal(100, result[0]);
         Assert.Equal(255, result[3]);
     }
+
+    [Theory]
+    // A camera photo fills a story exactly.
+    [InlineData(960, 1280, 360, 480)]
+    // A wide screenshot keeps its shape.
+    [InlineData(1920, 1080, 360, 202)]
+    // Small images are not enlarged.
+    [InlineData(100, 50, 100, 50)]
+    // Extreme shapes never round to nothing.
+    [InlineData(4000, 2, 360, 1)]
+    public void FitInsideKeepsShape(int width, int height, int toWidth, int toHeight)
+    {
+        Assert.Equal((toWidth, toHeight), PhotoMath.FitInside(width, height, 360, 480));
+    }
 }

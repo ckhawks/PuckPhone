@@ -97,17 +97,17 @@ public static class StoryUi
         cell.style.width = 66;
         cell.style.flexShrink = 0;
         cell.style.alignItems = Align.Center;
-        Ui.Padding(cell, 6, 0);
+        Ui.Padding(cell, 5, 0);
         Ui.Radius(cell, 14);
         cell.Add(avatar);
-        Label name = Ui.Label(label, 10, Ui.Text);
-        name.style.marginTop = 4;
+        Label name = Ui.Label(label.Length > 10 ? Ui.Shorten(label, 7) : label, 11, Ui.Text);
+        name.style.marginTop = 3;
         name.style.maxWidth = 62;
         cell.Add(name);
         strip.Add(cell);
         addItem(cell, open, (element, on) =>
         {
-            element.style.backgroundColor = on ? Ui.SurfaceRaised : new Color(0, 0, 0, 0);
+            PhoneScreen.RowHighlight(element, on);
             avatar.style.scale = new Scale(on ? new Vector2(1.06f, 1.06f) : Vector2.one);
             if (on)
             {
@@ -126,7 +126,7 @@ public static class StoryUi
     // Full-bleed black backdrop, the same reach as the call screen's video.
     public static VisualElement Backdrop(VisualElement root)
     {
-        VisualElement feed = Ui.Abs(Ui.Box(), top: -40, right: 0, bottom: -26, left: 0);
+        VisualElement feed = Ui.Abs(Ui.Box(), top: -PhoneShape.Current.StatusHeight, right: 0, bottom: -26, left: 0);
         feed.style.backgroundColor = Color.black;
         root.Add(feed);
         return feed;
@@ -281,7 +281,7 @@ public class StoryViewerScreen : PhoneScreen
 
         if (story.Caption != "")
         {
-            VisualElement captionBox = Ui.Abs(Ui.Box(), bottom: 104, left: 0, right: 0);
+            VisualElement captionBox = Ui.Abs(Ui.Box(), bottom: CaptionBottom(), left: 0, right: 0);
             captionBox.style.backgroundColor = new Color(0, 0, 0, 0.5f);
             Ui.Padding(captionBox, 7, 14);
             Label caption = Ui.Wrapped(Ui.Label(story.Caption, 14, Color.white));
@@ -297,11 +297,21 @@ public class StoryViewerScreen : PhoneScreen
             : StoryUi.OverlayButton("Reply to " + who.Name, Glyph.Chat, Color.white);
         StoryUi.PillHighlight(action, false);
         footer.Add(action);
-        Label hint = Ui.Label(PhoneInput.KeyName(PhoneAction.Left) + " / " + PhoneInput.KeyName(PhoneAction.Right) + " to skip  ·  " + PhoneInput.KeyName(PhoneAction.Back) + " to close", 10, new Color(1, 1, 1, 0.55f));
+        Label hint = Ui.Label("Left/Right skip  ·  " + PhoneInput.KeyName(PhoneAction.Back) + " close", 11, new Color(1, 1, 1, 0.55f));
         hint.style.marginTop = 8;
         footer.Add(hint);
         feed.Add(footer);
         Ui.ApplyGaps(feed);
+    }
+
+    // Just inside the bottom edge of a camera-shaped photo, which sits centered in the feed; never
+    // over the buttons on short phones.
+    public static float CaptionBottom()
+    {
+        PhoneShape shape = PhoneShape.Current;
+        float height = shape.InnerHeight + 26;
+        float photo = Mathf.Min(shape.ScreenWidth * 4f / 3f, height);
+        return Mathf.Max(100, (height - photo) / 2f + 12);
     }
 
     public override void Navigate(Nav direction)
@@ -416,7 +426,7 @@ public class StoryViewerScreen : PhoneScreen
     }
 }
 
-// Take a photo with the phone camera, add a caption, post it.
+// Take a photo with the phone camera (or start from a saved one), add a caption, post it.
 public class StoryCameraScreen : PhoneScreen
 {
     byte[] jpeg;
@@ -426,10 +436,20 @@ public class StoryCameraScreen : PhoneScreen
     float nextRender;
     int postedBefore;
     bool waiting;
+    // Opened from Photos: no viewfinder, so leaving the review leaves the screen.
+    readonly bool fromPhotos;
 
     public StoryCameraScreen(PhoneRuntime phone) : base(phone)
     {
         Columns = 3;
+    }
+
+    // Takes ownership of the still.
+    public StoryCameraScreen(PhoneRuntime phone, byte[] jpeg, Texture2D still) : this(phone)
+    {
+        this.jpeg = jpeg;
+        this.still = still;
+        fromPhotos = true;
     }
 
     StoryCamera Camera => Phone.Social.Camera;
@@ -502,7 +522,7 @@ public class StoryCameraScreen : PhoneScreen
         button.style.backgroundColor = Color.white;
         ring.Add(button);
         bottom.Add(ring);
-        Label hint = Ui.Label("Enter to snap  ·  Left / Right to flip", 10, new Color(1, 1, 1, 0.7f));
+        Label hint = Ui.Label("Enter to snap  ·  Left / Right to flip", 11, new Color(1, 1, 1, 0.7f));
         hint.style.marginTop = 10;
         bottom.Add(hint);
         feed.Add(bottom);
@@ -514,7 +534,7 @@ public class StoryCameraScreen : PhoneScreen
         Columns = 3;
         if (caption != "")
         {
-            VisualElement captionBox = Ui.Abs(Ui.Box(), bottom: 100, left: 0, right: 0);
+            VisualElement captionBox = Ui.Abs(Ui.Box(), bottom: StoryViewerScreen.CaptionBottom(), left: 0, right: 0);
             captionBox.style.backgroundColor = new Color(0, 0, 0, 0.5f);
             Ui.Padding(captionBox, 7, 14);
             Label text = Ui.Wrapped(Ui.Label(caption, 14, Color.white));
@@ -530,7 +550,14 @@ public class StoryCameraScreen : PhoneScreen
             row.Add(StoryUi.OverlayButton("Posting...", Glyph.Clock, Color.white));
             return;
         }
-        Button(row, "Retake", Glyph.Swap, Retake, "retake");
+        if (fromPhotos)
+        {
+            Button(row, "Cancel", Glyph.Cross, View.Pop, "retake");
+        }
+        else
+        {
+            Button(row, "Retake", Glyph.Swap, Retake, "retake");
+        }
         Button(row, caption == "" ? "Caption" : "Edit", Glyph.Chat, EditCaption, "caption");
         Button(row, "Post", Glyph.Plus, Post, "post");
         if (ItemCount == 3 && SelectedIndex == 0 && !reviewSelected)
@@ -629,12 +656,21 @@ public class StoryCameraScreen : PhoneScreen
     // Backspace on a taken photo goes back to the viewfinder instead of leaving.
     public override bool OnBack()
     {
-        if (still != null && !Phone.Social.Posting)
+        if (still != null && !fromPhotos && !Phone.Social.Posting)
         {
             Retake();
             return true;
         }
         return false;
+    }
+
+    public override void OnClosed()
+    {
+        if (still != null)
+        {
+            UnityEngine.Object.Destroy(still);
+        }
+        still = null;
     }
 
     public override void Tick()
@@ -757,7 +793,7 @@ public class StoryDetailScreen : PhoneScreen
         }
         string me = Data.MySteamId;
         ListRow(Icons.Make(Glyph.Video, 20, Ui.Blue), "Watch", story.Caption != "" ? story.Caption : "Photo", MessagesScreen.Ago(story.At), () => View.Push(new StoryViewerScreen(Phone, new List<string> { me }, 0, id)), "watch");
-        ListRow(Icons.Make(Glyph.HangUp, 20, Ui.Red), "Delete story", "Removes it for everyone", "", () =>
+        ListRow(Icons.Make(Glyph.Cross, 20, Ui.Red), "Delete story", "Removes it for everyone", "", () =>
         {
             Phone.Social.Delete(id);
             View.Pop();
@@ -819,7 +855,7 @@ public class StatusScreen : PhoneScreen
         row.Add(text);
         card.Add(row);
         Root.Add(card);
-        Label note = Ui.Wrapped(Ui.Label("Your contacts see this next to your name.", 11, Ui.Muted));
+        Label note = Ui.Wrapped(Ui.Label("Your contacts see this next to your name.", 12, Ui.Muted));
         note.style.marginLeft = 18;
         note.style.marginBottom = 4;
         Root.Add(note);
@@ -838,7 +874,7 @@ public class StatusScreen : PhoneScreen
         }, "write");
         if (current != "")
         {
-            ListRow(Icons.Make(Glyph.HangUp, 20, Ui.Red), "Clear status", null, "", () => Phone.Social.SetStatus(""), "clear");
+            ListRow(Icons.Make(Glyph.Cross, 20, Ui.Red), "Clear status", null, "", () => Phone.Social.SetStatus(""), "clear");
         }
         SectionLabel("Ideas");
         foreach (string idea in SocialText.StatusIdeas)

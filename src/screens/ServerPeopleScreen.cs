@@ -72,7 +72,7 @@ public class ServerPeopleScreen : PhoneScreen
 
         if (without.Count > 0)
         {
-            Label title = Ui.Label("NO PUCKPHONE", 10, Ui.Muted, FontStyle.Bold);
+            Label title = Ui.Label("NO PUCKPHONE", 11, Ui.Muted, FontStyle.Bold);
             title.style.letterSpacing = 1;
             title.style.marginTop = 10;
             title.style.marginBottom = 4;

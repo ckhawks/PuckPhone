@@ -183,6 +183,81 @@ public static class Ui
         return ColorUtility.TryParseHtmlString(hex, out Color color) ? color : Color.magenta;
     }
 
+    // An on/off switch.
+    public static VisualElement Switch(bool on)
+    {
+        VisualElement track = Box();
+        Size(track, 38, 23);
+        Radius(track, 11.5f);
+        track.style.flexShrink = 0;
+        track.style.backgroundColor = on ? Green : new Color(Muted.r, Muted.g, Muted.b, 0.45f);
+        VisualElement knob = Abs(Box(), top: 2, left: on ? 17 : 2);
+        Size(knob, 19, 19);
+        Radius(knob, 9.5f);
+        knob.style.backgroundColor = Color.white;
+        track.Add(knob);
+        return track;
+    }
+
+    // A slider's filled track, 0 to 1.
+    public static VisualElement Level(float value, float width)
+    {
+        VisualElement track = Box();
+        Size(track, width, 5);
+        Radius(track, 2.5f);
+        track.style.backgroundColor = new Color(Muted.r, Muted.g, Muted.b, 0.4f);
+        VisualElement fill = Box();
+        Size(fill, Mathf.Max(5, width * Mathf.Clamp01(value)), 5);
+        Radius(fill, 2.5f);
+        fill.style.backgroundColor = value > 0 ? Accent : new Color(0, 0, 0, 0);
+        track.Add(fill);
+        return track;
+    }
+
+    public static VisualElement Chevron(bool right, float size, Color color)
+    {
+        VisualElement element = Box();
+        Size(element, size * 0.6f, size);
+        element.style.flexShrink = 0;
+        element.generateVisualContent += context =>
+        {
+            Painter2D p = context.painter2D;
+            p.strokeColor = color;
+            p.lineWidth = 1.6f;
+            p.lineCap = LineCap.Round;
+            p.lineJoin = LineJoin.Round;
+            float w = size * 0.6f - 2;
+            float near = right ? 1 : 1 + w;
+            float tip = right ? 1 + w : 1;
+            p.BeginPath();
+            p.MoveTo(new Vector2(near, 1));
+            p.LineTo(new Vector2(tip, size / 2));
+            p.LineTo(new Vector2(near, size - 1));
+            p.Stroke();
+        };
+        return element;
+    }
+
+    // A white icon on a small colored tile, for the start of a settings row.
+    public static VisualElement IconTile(Glyph glyph, Color color)
+    {
+        VisualElement tile = Box();
+        Size(tile, 28, 28);
+        Radius(tile, 7);
+        tile.style.backgroundColor = color;
+        tile.style.alignItems = Align.Center;
+        tile.style.justifyContent = Justify.Center;
+        tile.Add(Icons.Make(glyph, 18, Color.white));
+        return tile;
+    }
+
+    // Cut to fit about two lines, with an ellipsis: UI Toolkit can't stop wrapped text at a line.
+    public static string Shorten(string text, int max)
+    {
+        text ??= "";
+        return text.Length <= max ? text : text.Substring(0, max).TrimEnd() + "\u2026";
+    }
+
     // Stable per-player color pair for avatars.
     public static (Color, Color) AvatarColors(string seed)
     {
@@ -219,6 +294,13 @@ public static class Ui
             return Purple;
         }
         return contact.Away ? Amber : Green;
+    }
+
+    // The same as text: darkened on light themes, where amber on white can't be read.
+    public static Color StatusTextColor(Contact contact)
+    {
+        Color color = StatusColor(contact);
+        return Text.grayscale < 0.5f && contact.Online ? Color.Lerp(color, Color.black, 0.4f) : color;
     }
 
     // Green for available, amber for away, nothing when offline.

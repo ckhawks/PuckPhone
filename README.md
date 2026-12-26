@@ -68,4 +68,4 @@ Build with `dotnet build jammer/PuckPhoneJammer.csproj -c Release` and put `Puck
 
 ## License
 
-You can read the code, build it for yourself and send changes, but please don't re-upload PuckPhone or modified versions of it to the Workshop or anywhere else. See `LICENSE`. The `sdk/` folder is MIT licensed so app makers can ship it in their mods.
+You can read the code, build it for yourself and send changes, but please don't re-upload PuckPhone or modified versions of it to the Workshop or anywhere else. See `LICENSE`. The `sdk/` folder is MIT licensed so app makers can ship it in their mods. The Inter font in `assets/fonts/` is under the SIL Open Font License, see `assets/fonts/OFL.txt`.

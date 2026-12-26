@@ -49,6 +49,10 @@ public sealed class PhoneShape
     public float ScreenWidth => Width - (PadSide + CASE_BORDER + ScreenBorder) * 2;
     public float InnerHeight => (ScreenHeight > 0 ? ScreenHeight : Height - PadTop - PadBottom - CASE_BORDER * 2) - ScreenBorder * 2;
 
+    // Flip and Brick: half the height, so screens drop hints and shrink big pictures.
+    public bool Short => InnerHeight < 480;
+    public bool Narrow => ScreenWidth < 270;
+
     // Sideways, the cutout sits at the left edge and there is no status bar.
     public float LandscapeInset => Cutout == Cutout.None ? 0 : StatusHeight;
 

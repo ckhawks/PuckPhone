@@ -173,7 +173,7 @@ public class DatingScreen : PhoneScreen
         controls.style.marginTop = 10;
         Root.Add(controls);
 
-        Label hint = Ui.Label("", 10, Ui.Muted);
+        Label hint = Ui.Label("", 11, Ui.Muted);
         hint.style.unityTextAlign = TextAnchor.MiddleCenter;
         hint.style.marginTop = 8;
         hint.style.marginBottom = 18;
@@ -284,7 +284,7 @@ public class DatingScreen : PhoneScreen
         hero.Add(avatar);
         if (card.Online)
         {
-            Label online = Ui.Abs(Ui.Label("ONLINE", 9, Color.white, FontStyle.Bold), top: 10, right: 10);
+            Label online = Ui.Abs(Ui.Label("ONLINE", 11, Color.white, FontStyle.Bold), top: 10, right: 10);
             Ui.Padding(online, 3, 7);
             Ui.Radius(online, 8);
             online.style.backgroundColor = new Color(0.1f, 0.7f, 0.4f, 0.9f);
@@ -298,7 +298,7 @@ public class DatingScreen : PhoneScreen
         body.style.flexGrow = 1;
         root.Add(body);
         body.Add(Ui.Label(card.Name, 20, Ui.Text, FontStyle.Bold));
-        Label position = Ui.Label(PhoneDating.PositionLine(card), 11, Brand, FontStyle.Bold);
+        Label position = Ui.Label(PhoneDating.PositionLine(card), 12, Brand, FontStyle.Bold);
         position.style.marginTop = 1;
         body.Add(position);
         if (!string.IsNullOrEmpty(card.Bio))
@@ -331,7 +331,7 @@ public class DatingScreen : PhoneScreen
         Ui.Padding(box, 5, 9);
         Ui.Radius(box, 10);
         box.style.backgroundColor = new Color(1, 1, 1, 0.05f);
-        Label q = Ui.Label(prompt.Question.ToUpperInvariant(), 8, Ui.Muted, FontStyle.Bold);
+        Label q = Ui.Label(prompt.Question.ToUpperInvariant(), 10, Ui.Muted, FontStyle.Bold);
         q.style.letterSpacing = 1;
         box.Add(q);
         Label answer = Ui.Wrapped(Ui.Label(prompt.Answer, 12, Ui.Text, FontStyle.Bold));
@@ -393,7 +393,7 @@ public class DatingScreen : PhoneScreen
             dot.style.alignItems = Align.Center;
             dot.style.justifyContent = Justify.Center;
             Ui.Padding(dot, 0, 4);
-            dot.Add(Ui.Label(count > 99 ? "99+" : count.ToString(), 9, Color.white, FontStyle.Bold));
+            dot.Add(Ui.Label(count > 99 ? "99+" : count.ToString(), 11, Color.white, FontStyle.Bold));
             button.Add(dot);
         }
         header.Add(button);
@@ -404,6 +404,9 @@ public class DatingScreen : PhoneScreen
     {
         Label logo = Ui.Label("linemate", size, Brand, FontStyle.BoldAndItalic);
         logo.style.unityTextAlign = TextAnchor.MiddleCenter;
+        // Slanted letters lean out of their box; without room the first one is cut.
+        logo.style.paddingLeft = size * 0.2f;
+        logo.style.paddingRight = size * 0.2f;
         parent.Add(logo);
         return logo;
     }
@@ -597,8 +600,6 @@ public class DatingProfileScreen : PhoneScreen
     readonly DatingPrompt[] prompts = new DatingPrompt[3];
     readonly bool exists;
     bool confirmDelete;
-    int playItem = -1;
-    int wantItem = -1;
 
     public DatingProfileScreen(PhoneRuntime phone) : base(phone)
     {
@@ -645,7 +646,7 @@ public class DatingProfileScreen : PhoneScreen
         VisualElement who = Ui.Box();
         who.style.flexShrink = 1;
         who.Add(Ui.Label(Data.MyName == "" ? "You" : Data.MyName, 17, Ui.Text, FontStyle.Bold));
-        Label note = Ui.Wrapped(Ui.Label("Your picture and name come from the game.", 11, Ui.Muted));
+        Label note = Ui.Wrapped(Ui.Label("Your picture and name come from the game.", 12, Ui.Muted));
         note.style.marginTop = 2;
         who.Add(note);
         me.Add(who);
@@ -659,10 +660,8 @@ public class DatingProfileScreen : PhoneScreen
             bio = typed.Length > MAX_BIO ? typed.Substring(0, MAX_BIO) : typed;
             Rebuild();
         }), "bio");
-        playItem = ItemCount;
-        ListRow(null, "I play", null, PhoneDating.PositionName(position) + "  ‹ ›", () => position = Cycle(position, 1), "play");
-        wantItem = ItemCount;
-        ListRow(null, "Looking for", null, PhoneDating.PositionName(lookingFor) + "  ‹ ›", () => lookingFor = Cycle(lookingFor, 1), "want");
+        PositionRow("I play", position, picked => position = picked, "play");
+        PositionRow("Looking for", lookingFor, picked => lookingFor = picked, "want");
 
         SectionLabel("Prompts (pick up to 3)");
         for (int i = 0; i < prompts.Length; i++)
@@ -714,7 +713,7 @@ public class DatingProfileScreen : PhoneScreen
                 label.style.color = on ? Color.white : Ui.Red;
             }, "delete");
         }
-        Label fine = Ui.Wrapped(Ui.Label("Everyone with a Linemate profile can see it. Bios are filtered and can be reported.", 10, Ui.Muted));
+        Label fine = Ui.Wrapped(Ui.Label("Everyone with a Linemate profile can see it. Bios are filtered and can be reported.", 11, Ui.Muted));
         fine.style.marginTop = 12;
         fine.style.marginLeft = 10;
         fine.style.marginRight = 10;
@@ -730,44 +729,18 @@ public class DatingProfileScreen : PhoneScreen
         View.Pop();
     }
 
-    static string Cycle(string value, int step)
+    void PositionRow(string title, string value, Action<string> set, string key)
     {
-        int index = Array.IndexOf(PhoneDating.Positions, value);
-        int count = PhoneDating.Positions.Length;
-        return PhoneDating.Positions[((index < 0 ? count - 1 : index) + step + count) % count];
-    }
-
-    public override void Activate()
-    {
-        base.Activate();
-        if (SelectedIndex == playItem || SelectedIndex == wantItem)
+        int index = Mathf.Max(0, Array.IndexOf(PhoneDating.Positions, value));
+        ChoiceRow(null, title, null, PhoneDating.PositionName(value), index, PhoneDating.Positions.Length, i =>
         {
+            set(PhoneDating.Positions[i]);
             Rebuild();
-        }
+        }, key, wrap: true);
     }
 
     public override void Navigate(Nav direction)
     {
-        int index = SelectedIndex;
-        if ((direction == Nav.Left || direction == Nav.Right) && (index == playItem || index == wantItem))
-        {
-            int step = direction == Nav.Right ? 1 : -1;
-            if (index == playItem)
-            {
-                position = Cycle(position, step);
-            }
-            else
-            {
-                lookingFor = Cycle(lookingFor, step);
-            }
-            Phone.Audio.Tap();
-            Rebuild();
-            return;
-        }
-        if (direction != Nav.Up && direction != Nav.Down)
-        {
-            return;
-        }
         if (confirmDelete)
         {
             confirmDelete = false;

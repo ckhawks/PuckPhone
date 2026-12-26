@@ -198,30 +198,22 @@ public abstract class PhoneScreen
         }
     }
 
-    // Blue background with every label turned white, so gray hints stay readable. Each label's
-    // own color (red for missed calls, green amounts) is remembered and restored.
-    public static void HighlightWithText(VisualElement element, bool on)
-    {
-        element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
-        element.Query<Label>().ForEach(label =>
-        {
-            if (!(label.userData is Color original))
-            {
-                original = label.resolvedStyle.color;
-                StyleColor inline = label.style.color;
-                if (inline.keyword == StyleKeyword.Undefined)
-                {
-                    original = inline.value;
-                }
-                label.userData = original;
-            }
-            label.style.color = on ? Ui.OnAccent : original;
-        });
-    }
-
+    // The selected row: a soft tint and an outline in the accent color. Text keeps its own colors.
+    // The outline is always there, clear when off, so nothing moves.
     public static void RowHighlight(VisualElement element, bool on)
     {
-        element.style.backgroundColor = on ? Ui.Blue : new Color(0, 0, 0, 0);
+        Color accent = Ui.Accent;
+        // Low, because the game blends in linear color: 5% here looks like 25%.
+        element.style.backgroundColor = new Color(accent.r, accent.g, accent.b, on ? 0.05f : 0f);
+        Ui.Border(element, 1.5f, new Color(accent.r, accent.g, accent.b, on ? 1f : 0f));
+    }
+
+    // Rows that do nothing on Enter, only read: where you are, without looking like a button.
+    public static void QuietHighlight(VisualElement element, bool on)
+    {
+        Color text = Ui.Text;
+        element.style.backgroundColor = new Color(text.r, text.g, text.b, on ? 0.02f : 0f);
+        Ui.Border(element, 1.5f, new Color(0, 0, 0, 0));
     }
 
     // ---- Shared building blocks ----
@@ -245,7 +237,9 @@ public abstract class PhoneScreen
         Scroll.style.flexGrow = 1;
         Scroll.contentContainer.style.paddingLeft = 8;
         Scroll.contentContainer.style.paddingRight = 8;
-        Scroll.contentContainer.style.paddingBottom = 12;
+        Scroll.contentContainer.style.paddingBottom = 6;
+        // Stop above the home bar instead of running under it.
+        Scroll.style.marginBottom = PhoneShape.Current.HomeBar ? 18 : 4;
         Root.Add(Scroll);
         return Scroll;
     }
@@ -257,7 +251,7 @@ public abstract class PhoneScreen
     {
         LastSubtitle = null;
         VisualElement row = Ui.Row(10);
-        Ui.Padding(row, 8, 10);
+        Ui.Padding(row, 7, 9);
         Ui.Radius(row, 12);
         row.style.marginBottom = 2;
         if (lead != null)
@@ -268,7 +262,7 @@ public abstract class PhoneScreen
         text.style.flexGrow = 1;
         text.style.flexShrink = 1;
         text.style.minWidth = 0;
-        text.Add(Ui.Wrapped(Ui.Label(title, 15, Ui.Text, FontStyle.Bold)));
+        text.Add(Ui.Wrapped(Ui.Label(title, 14, Ui.Text, FontStyle.Bold)));
         if (!string.IsNullOrEmpty(subtitle))
         {
             // Wraps instead of cutting off long hints.
@@ -280,12 +274,12 @@ public abstract class PhoneScreen
         row.Add(text);
         if (!string.IsNullOrEmpty(trailing))
         {
-            Label trail = Ui.Label(trailing, 11, Ui.Muted);
+            Label trail = Ui.Label(trailing, 12, Ui.Muted);
             trail.style.flexShrink = 0;
             row.Add(trail);
         }
         Scroll.Add(row);
-        AddItem(row, action, HighlightWithText, key);
+        AddItem(row, action, action != null ? RowHighlight : QuietHighlight, key);
         return row;
     }
 
@@ -293,7 +287,8 @@ public abstract class PhoneScreen
     // wrap lets Left and Right go around too, for values with no low or high end.
     protected void ChoiceRow(VisualElement lead, string title, string subtitle, string value, int index, int count, Action<int> set, string key, bool wrap = false)
     {
-        ListRow(lead, title, subtitle, "<  " + value + "  >", () => set((index + 1) % count), key);
+        VisualElement row = ListRow(lead, title, subtitle, "", () => set((index + 1) % count), key);
+        row.Add(ChoiceControl(value, index, count));
         adjusters[items.Count - 1] = step =>
         {
             int next = index + step;
@@ -310,6 +305,31 @@ public abstract class PhoneScreen
         };
     }
 
+    // What the setting looks like: a switch for on and off, a level for percentages, otherwise the
+    // value between arrows.
+    static VisualElement ChoiceControl(string value, int index, int count)
+    {
+        if (count == 2 && (value == "On" || value == "Off"))
+        {
+            return Ui.Switch(index == 1);
+        }
+        VisualElement control = Ui.Row(5);
+        control.style.flexShrink = 0;
+        if (value.EndsWith("%") || (value == "Off" && count > 2))
+        {
+            control.Add(Ui.Level(count > 1 ? index / (count - 1f) : 0f, PhoneShape.Current.ScreenWidth < 240 ? 28 : 52));
+            Label amount = Ui.Label(value, 12, Ui.Muted);
+            amount.style.width = 34;
+            amount.style.unityTextAlign = TextAnchor.MiddleRight;
+            control.Add(amount);
+            return control;
+        }
+        control.Add(Ui.Chevron(false, 9, Ui.Muted));
+        control.Add(Ui.Label(value, 13, Ui.Text));
+        control.Add(Ui.Chevron(true, 9, Ui.Muted));
+        return control;
+    }
+
     protected Label Empty(string text)
     {
         Label label = Ui.Wrapped(Ui.Label(text, 13, Ui.Muted));
@@ -321,12 +341,11 @@ public abstract class PhoneScreen
         return label;
     }
 
-    // Small caps heading inside a list.
+    // Heading inside a list.
     protected void SectionLabel(string title)
     {
-        Label label = Ui.Label(title.ToUpperInvariant(), 10, Ui.Muted, FontStyle.Bold);
-        label.style.letterSpacing = 1;
-        label.style.marginTop = 10;
+        Label label = Ui.Label(title, 12, Ui.Muted, FontStyle.Bold);
+        label.style.marginTop = 12;
         label.style.marginBottom = 4;
         label.style.marginLeft = 10;
         (Scroll ?? Root).Add(label);

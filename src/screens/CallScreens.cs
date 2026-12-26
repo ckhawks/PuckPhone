@@ -33,7 +33,7 @@ public class FaceTimeScreen : PhoneScreen
             Empty("No calls yet.");
             return;
         }
-        Section("Recent");
+        SectionLabel("Recent");
         int index = 0;
         foreach (RecentCall recent in Data.Recents)
         {
@@ -42,10 +42,11 @@ public class FaceTimeScreen : PhoneScreen
             string detail = kind + (recent.Seconds > 0 ? "  ·  " + Ui.Duration(recent.Seconds) : "");
             string when = recent.At > 0 ? MessagesScreen.Ago(recent.At) : "";
             string peer = recent.PeerSteamId;
-            VisualElement row = ListRow(CallIcon(recent), contact.Name, detail, when, () => Phone.StartCall(peer), "call:" + index++);
+            VisualElement row = ListRow(CallAvatar(recent, contact), contact.Name, detail, when, () => Phone.StartCall(peer), "call:" + index++);
             if (recent.Missed)
             {
-                row.Query<Label>().First().style.color = Ui.Red;
+                // The row's text column is after the picture; its first label is the name.
+                row[1].Q<Label>().style.color = Ui.Red;
                 if (LastSubtitle != null)
                 {
                     LastSubtitle.style.color = Ui.Red;
@@ -54,49 +55,53 @@ public class FaceTimeScreen : PhoneScreen
         }
     }
 
-    // Arrow in a circle: up-right for outgoing, down-left for incoming, red when missed.
-    static VisualElement CallIcon(RecentCall recent)
+    // Their face with a small arrow: up-right for outgoing, down-left for incoming, red when missed.
+    static VisualElement CallAvatar(RecentCall recent, Contact contact)
     {
-        Color color = recent.Missed ? Ui.Red : recent.Outgoing ? Ui.Green : Ui.Blue;
-        VisualElement circle = Ui.Box();
-        Ui.Size(circle, 36, 36);
-        Ui.Radius(circle, 18);
-        circle.style.backgroundColor = new Color(color.r, color.g, color.b, 0.16f);
+        VisualElement avatar = Ui.Avatar(contact.SteamId, contact.Name, 38);
+        // The avatar may clip its picture, so the arrow sits beside it in a wrapper.
+        VisualElement holder = Ui.Box();
+        Ui.Size(holder, 38, 38);
+        holder.style.flexShrink = 0;
+        holder.Add(avatar);
+        holder.Add(CallArrow(recent));
+        return holder;
+    }
+
+    static VisualElement CallArrow(RecentCall recent)
+    {
+        Color color = Color.white;
+        VisualElement circle = Ui.Abs(Ui.Box(), bottom: -3, right: -3);
+        Ui.Size(circle, 19, 19);
+        Ui.Radius(circle, 9.5f);
+        circle.style.backgroundColor = recent.Missed ? Ui.Red : recent.Outgoing ? Ui.Green : Ui.Hex("#3d7bff");
+        Ui.Border(circle, 2, Ui.ScreenDark);
         circle.style.alignItems = Align.Center;
         circle.style.justifyContent = Justify.Center;
         VisualElement arrow = Ui.Box();
-        Ui.Size(arrow, 16, 16);
+        Ui.Size(arrow, 9, 9);
         bool outgoing = recent.Outgoing;
         arrow.generateVisualContent += context =>
         {
             Painter2D p = context.painter2D;
             p.strokeColor = color;
-            p.lineWidth = 2.2f;
+            p.lineWidth = 1.6f;
             p.lineCap = LineCap.Round;
             p.lineJoin = LineJoin.Round;
-            Vector2 from = outgoing ? new Vector2(3, 13) : new Vector2(13, 3);
-            Vector2 to = outgoing ? new Vector2(13, 3) : new Vector2(3, 13);
+            Vector2 from = outgoing ? new Vector2(1, 8) : new Vector2(8, 1);
+            Vector2 to = outgoing ? new Vector2(8, 1) : new Vector2(1, 8);
             p.BeginPath();
             p.MoveTo(from);
             p.LineTo(to);
-            p.MoveTo(to + (outgoing ? new Vector2(-7, 0) : new Vector2(7, 0)));
+            p.MoveTo(to + (outgoing ? new Vector2(-5, 0) : new Vector2(5, 0)));
             p.LineTo(to);
-            p.LineTo(to + (outgoing ? new Vector2(0, 7) : new Vector2(0, -7)));
+            p.LineTo(to + (outgoing ? new Vector2(0, 5) : new Vector2(0, -5)));
             p.Stroke();
         };
         circle.Add(arrow);
         return circle;
     }
 
-    void Section(string title)
-    {
-        Label label = Ui.Label(title.ToUpperInvariant(), 10, Ui.Muted, FontStyle.Bold);
-        label.style.letterSpacing = 1;
-        label.style.marginTop = 8;
-        label.style.marginBottom = 4;
-        label.style.marginLeft = 10;
-        Scroll.Add(label);
-    }
 }
 
 // Pick who to FaceTime, online first.
@@ -186,17 +191,19 @@ public class CallScreen : PhoneScreen
         (Color top, Color bottom) = Ui.AvatarColors(contact.SteamId);
 
         // Full-bleed feed: the caller's colors and initial until their first video frame arrives.
-        VisualElement feed = Ui.Abs(Ui.Box(), top: -40, right: 0, bottom: -26, left: 0);
+        VisualElement feed = Ui.Abs(Ui.Box(), top: -PhoneShape.Current.StatusHeight, right: 0, bottom: -26, left: 0);
         feed.style.backgroundImage = Textures.Vertical(Color.Lerp(top, Color.black, 0.45f), Color.Lerp(bottom, Color.black, 0.8f));
         Root.Add(feed);
 
         placeholder = Ui.Abs(Ui.Box(), top: 0, right: 0, bottom: 0, left: 0);
         placeholder.style.alignItems = Align.Center;
         placeholder.style.justifyContent = Justify.Center;
-        placeholder.Add(Ui.Avatar(contact.SteamId, contact.Name, 120));
-        if (call.Phase == CallPhase.Active)
+        PhoneShape shape = PhoneShape.Current;
+        placeholder.Add(Ui.Avatar(contact.SteamId, contact.Name, shape.Short ? 84 : shape.Narrow ? 100 : 120));
+        // No room for it between the picture and the buttons on short phones.
+        if (call.Phase == CallPhase.Active && !shape.Short)
         {
-            Label connecting = Ui.Label("Connecting video...", 11, new Color(1, 1, 1, 0.6f));
+            Label connecting = Ui.Label("Connecting video...", 12, new Color(1, 1, 1, 0.6f));
             connecting.style.marginTop = 10;
             placeholder.Add(connecting);
         }
@@ -229,8 +236,9 @@ public class CallScreen : PhoneScreen
         signalBars = null;
         if (call.Phase == CallPhase.Active && Phone.Video != null)
         {
-            selfView = Ui.Abs(Ui.Box(), top: 64, right: 12);
-            Ui.Size(selfView, 66, 88);
+            // Above the buttons, clear of the name and server at the top.
+            selfView = Ui.Abs(Ui.Box(), bottom: 158, right: 12);
+            Ui.Size(selfView, shape.Narrow ? 48 : 66, shape.Narrow ? 64 : 88);
             Ui.Radius(selfView, 12);
             Ui.Border(selfView, 1.5f, new Color(1, 1, 1, 0.8f));
             selfView.style.overflow = Overflow.Hidden;
@@ -244,7 +252,7 @@ public class CallScreen : PhoneScreen
             selfView.Add(outgoingMeter);
             if (Phone.CallVoice != null && Phone.CallVoice.Muted)
             {
-                Label muted = Ui.Abs(Ui.Label("Muted", 9, Color.white, FontStyle.Bold), top: 4, left: 6);
+                Label muted = Ui.Abs(Ui.Label("Muted", 11, Color.white, FontStyle.Bold), top: 4, left: 6);
                 selfView.Add(muted);
             }
             Root.Add(selfView);
@@ -264,7 +272,7 @@ public class CallScreen : PhoneScreen
                 signalBars.Add(bar);
             }
             poor.Add(signalBars);
-            poor.Add(Ui.Label("Poor connection", 9, Color.white));
+            poor.Add(Ui.Label("Poor connection", 11, Color.white));
             poor.style.display = DisplayStyle.None;
             Root.Add(poor);
         }
@@ -277,20 +285,20 @@ public class CallScreen : PhoneScreen
         info.Add(name);
         if (call.Phase == CallPhase.Incoming && call.GroupNames.Count > 0)
         {
-            Label with = Ui.Label("with " + string.Join(", ", call.GroupNames), 11, new Color(1, 1, 1, 0.75f));
+            Label with = Ui.Label("with " + string.Join(", ", call.GroupNames), 12, new Color(1, 1, 1, 0.75f));
             info.Add(with);
         }
         List<CallMember> ringingOthers = call.Members.FindAll(m => m.Ringing);
         if (call.Phase == CallPhase.Active && ringingOthers.Count > 0)
         {
-            Label adding = Ui.Label("Calling " + string.Join(", ", ringingOthers.ConvertAll(m => m.Contact.Name)) + "...", 11, new Color(1, 1, 1, 0.75f));
+            Label adding = Ui.Label("Calling " + string.Join(", ", ringingOthers.ConvertAll(m => m.Contact.Name)) + "...", 12, new Color(1, 1, 1, 0.75f));
             info.Add(adding);
         }
         timer = Ui.Label(StatusText(call), 15, new Color(1, 1, 1, 0.85f));
         timer.style.marginTop = 2;
         info.Add(timer);
         string sub = group ? (others.Count + 1) + " people" : contact.Number + (contact.Online && contact.ServerName != "" ? "  ·  " + Ui.PlainText(contact.ServerName) : "");
-        Label where = Ui.Label(sub, 10, new Color(1, 1, 1, 0.6f));
+        Label where = Ui.Label(sub, 12, new Color(1, 1, 1, 0.7f));
         where.style.marginTop = 2;
         info.Add(where);
         incomingMeter = null;
@@ -331,7 +339,11 @@ public class CallScreen : PhoneScreen
             {
                 Select(1);
             }
-            Label hint = Ui.Label(PhoneInput.KeyName(PhoneAction.Select) + " to answer  ·  " + PhoneInput.KeyName(PhoneAction.Back) + " to decline", 10, new Color(1, 1, 1, 0.6f));
+            bool narrow = PhoneShape.Current.Narrow;
+            string to = narrow ? " " : " to ";
+            Label hint = Ui.Label(PhoneInput.KeyName(PhoneAction.Select) + to + "answer  ·  " + PhoneInput.KeyName(PhoneAction.Back) + to + "decline", narrow ? 11 : 12, new Color(1, 1, 1, 0.7f));
+            hint.style.whiteSpace = WhiteSpace.Normal;
+            hint.style.unityTextAlign = TextAnchor.MiddleCenter;
             hint.style.alignSelf = Align.Center;
             hint.style.marginBottom = 14;
             Root.Insert(Root.IndexOf(controls), hint);
@@ -339,7 +351,7 @@ public class CallScreen : PhoneScreen
         else
         {
             Columns = 4;
-            volumeLabel = Ui.Label("", 11, new Color(1, 1, 1, 0.6f), FontStyle.Bold);
+            volumeLabel = Ui.Label("", 12, new Color(1, 1, 1, 0.7f));
             volumeLabel.style.alignSelf = Align.Center;
             volumeLabel.style.marginBottom = 8;
             Root.Insert(Root.IndexOf(controls), volumeLabel);
@@ -396,7 +408,7 @@ public class CallScreen : PhoneScreen
             video.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
             video.style.display = DisplayStyle.None;
             frame.Add(video);
-            Label label = Ui.Abs(Ui.Label(who.Name, 11, Color.white, FontStyle.Bold), bottom: 6, left: 8);
+            Label label = Ui.Abs(Ui.Label(who.Name, 12, Color.white, FontStyle.Bold), bottom: 6, left: 8);
             frame.Add(label);
             feed.Add(frame);
             tiles.Add(new Tile { SteamId = who.SteamId, Video = video, Frame = frame });
@@ -509,20 +521,22 @@ public class CallScreen : PhoneScreen
     {
         VisualElement cell = Ui.Box();
         cell.style.alignItems = Align.Center;
+        // Four in a row have to fit a narrow phone.
+        float size = PhoneShape.Current.Narrow ? 44 : 54;
         VisualElement circle = Ui.Box();
-        Ui.Size(circle, 54, 54);
-        Ui.Radius(circle, 27);
+        Ui.Size(circle, size, size);
+        Ui.Radius(circle, size / 2);
         circle.style.backgroundColor = color;
         circle.style.alignItems = Align.Center;
         circle.style.justifyContent = Justify.Center;
         Ui.Border(circle, 2.5f, new Color(1, 1, 1, 0));
-        circle.Add(Icons.Make(glyph, 26, Color.white));
+        circle.Add(Icons.Make(glyph, size * 0.48f, Color.white));
         if (action == null)
         {
             circle.style.opacity = 0.45f;
         }
         cell.Add(circle);
-        Label text = Ui.Label(label, 10, new Color(1, 1, 1, 0.8f));
+        Label text = Ui.Label(label, 11, new Color(1, 1, 1, 0.8f));
         text.style.marginTop = 5;
         cell.Add(text);
         row.Add(cell);

@@ -14,10 +14,10 @@ A phone for Puck. Pull it up mid-game to text and video call players on any othe
 [h2]What's on it[/h2]
 [list]
 [*][b]Phone number[/b]: pick an area tag (a puckstats community acronym or a region) and get a number like TRL-48217.
-[*][b]Messages[/b]: texts with replies that fit the moment, TRL emotes, and stories (photo posts your contacts can watch).
+[*][b]Messages[/b]: texts with replies that fit the moment, TRL emotes, and photos and stories (photo posts your contacts can watch).
 [*][b]Video calls[/b]: selfie, forward and stick cams. Group calls hold up to 4.
 [*][b]Contacts[/b]: friend requests, online/away/busy status, and the server each contact is on, with a button to join them. Add anyone on your server who has the mod.
-[*][b]Camera[/b]: take photos with zoom and filters.
+[*][b]Camera[/b]: take photos with zoom and filters, then text them or share them to your story.
 [*][b]Games[/b]: Chess against a friend or the computer, Lane Dash with a friends leaderboard, Zam Snake and Zam Tycoon.
 [*][b]Chat[/b] (global), [b]Memes[/b], [b]Linemate[/b] (find a linemate), [b]Bank[/b] (your T$ balance), [b]Piano[/b], and [b]amazin[/b] for browsing Workshop skin packs.
 [*]Settings for the phone's look, size and side, ring and call volume.

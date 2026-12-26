@@ -11,9 +11,7 @@ namespace PuckPhone;
 // button. Up/Down zoom (hold for a smooth zoom). Enter takes the picture.
 public class CameraScreen : PhoneScreen
 {
-    // Viewfinder size in points; the preview texture is a bit under this to keep it cheap.
-    const float VIEW_WIDTH = 282;
-    const float VIEW_HEIGHT = 376;
+    // The preview texture is a bit under the viewfinder's size to keep it cheap.
     const int PREVIEW_WIDTH = 270;
     const int PREVIEW_HEIGHT = 360;
     const float PREVIEW_FPS = 15f;
@@ -78,21 +76,35 @@ public class CameraScreen : PhoneScreen
     protected override void Build()
     {
         // Full bleed: black behind the status bar too.
-        Root.style.marginTop = -40;
+        PhoneShape shape = PhoneShape.Current;
+        Root.style.marginTop = -shape.StatusHeight;
         Root.style.backgroundColor = Color.black;
 
-        filterChip = Ui.Abs(Ui.Label("", 10, Color.black, FontStyle.Bold), top: 46, left: 14);
+        // Fits any phone: the viewfinder is as big as it can be in the photo's 3:4 shape above the
+        // controls. Short screens (Flip, Brick) get smaller buttons and no key hints.
+        bool roomy = !shape.Short;
+        float shutterSize = roomy ? 70 : 48;
+        float buttonSize = roomy ? 46 : 36;
+        float viewTop = shape.StatusHeight + (roomy ? 32 : 4);
+        float controlsHeight = shutterSize + (roomy ? 76 : 36);
+        float viewHeight = Mathf.Min(shape.ScreenWidth * 4f / 3f, shape.InnerHeight - viewTop - controlsHeight);
+        float viewWidth = viewHeight * 3f / 4f;
+        float viewLeft = (shape.ScreenWidth - viewWidth) / 2f;
+        float modesTop = viewTop + viewHeight + (roomy ? 10 : 6);
+        float controlsTop = modesTop + (roomy ? 26 : 20);
+
+        filterChip = Ui.Abs(Ui.Label("", 11, Color.black, FontStyle.Bold), top: roomy ? shape.StatusHeight + 6 : viewTop + 6, left: roomy ? 14 : viewLeft + 6);
         Ui.Padding(filterChip, 3, 8);
         Ui.Radius(filterChip, 9);
         filterChip.style.letterSpacing = 1;
         Root.Add(filterChip);
 
-        savingLabel = Ui.Abs(Ui.Label("Saving", 10, Ui.Muted, FontStyle.Bold), top: 49, right: 16);
+        savingLabel = Ui.Abs(Ui.Label("Saving", 11, Ui.Muted, FontStyle.Bold), top: roomy ? shape.StatusHeight + 9 : viewTop + 9, right: roomy ? 16 : viewLeft + 8);
         savingLabel.style.display = DisplayStyle.None;
         Root.Add(savingLabel);
 
-        VisualElement view = Ui.Abs(Ui.Box(), top: 72, left: 0);
-        Ui.Size(view, VIEW_WIDTH, VIEW_HEIGHT);
+        VisualElement view = Ui.Abs(Ui.Box(), top: viewTop, left: viewLeft);
+        Ui.Size(view, viewWidth, viewHeight);
         view.style.overflow = Overflow.Hidden;
         view.style.backgroundColor = new Color(0.05f, 0.05f, 0.06f, 1f);
         Root.Add(view);
@@ -105,17 +117,17 @@ public class CameraScreen : PhoneScreen
         // Rule-of-thirds grid, faint like the real thing.
         for (int i = 1; i <= 2; i++)
         {
-            VisualElement vertical = Ui.Abs(Ui.Box(), top: 0, bottom: 0, left: VIEW_WIDTH * i / 3f);
+            VisualElement vertical = Ui.Abs(Ui.Box(), top: 0, bottom: 0, left: viewWidth * i / 3f);
             vertical.style.width = 0.75f;
             vertical.style.backgroundColor = new Color(1, 1, 1, 0.16f);
             view.Add(vertical);
-            VisualElement horizontal = Ui.Abs(Ui.Box(), left: 0, right: 0, top: VIEW_HEIGHT * i / 3f);
+            VisualElement horizontal = Ui.Abs(Ui.Box(), left: 0, right: 0, top: viewHeight * i / 3f);
             horizontal.style.height = 0.75f;
             horizontal.style.backgroundColor = new Color(1, 1, 1, 0.16f);
             view.Add(horizontal);
         }
 
-        unavailable = Ui.Wrapped(Ui.Abs(Ui.Label("Camera unavailable here.", 12, Ui.Muted), top: 170, left: 30, right: 30));
+        unavailable = Ui.Wrapped(Ui.Abs(Ui.Label("Camera unavailable here.", 12, Ui.Muted), top: viewHeight * 0.45f, left: 30, right: 30));
         unavailable.style.unityTextAlign = TextAnchor.MiddleCenter;
         unavailable.style.display = DisplayStyle.None;
         view.Add(unavailable);
@@ -127,7 +139,7 @@ public class CameraScreen : PhoneScreen
         flash.style.opacity = 0;
         view.Add(flash);
 
-        VisualElement modes = Ui.Abs(Ui.Row(18), top: 458, left: 0, right: 0);
+        VisualElement modes = Ui.Abs(Ui.Row(18), top: modesTop, left: 0, right: 0);
         modes.style.justifyContent = Justify.Center;
         for (int i = 0; i < ModeNames.Length; i++)
         {
@@ -137,43 +149,45 @@ public class CameraScreen : PhoneScreen
         }
         Root.Add(modes);
 
-        VisualElement controls = Ui.Abs(Ui.Row(), top: 486, left: 0, right: 0);
-        controls.style.height = 72;
+        VisualElement controls = Ui.Abs(Ui.Row(), top: controlsTop, left: 0, right: 0);
+        controls.style.height = shutterSize + 2;
         controls.style.justifyContent = Justify.SpaceBetween;
         controls.style.paddingLeft = 26;
         controls.style.paddingRight = 26;
         Root.Add(controls);
 
         thumb = Ui.Box();
-        Ui.Size(thumb, 46, 46);
+        Ui.Size(thumb, buttonSize, buttonSize);
         Ui.Radius(thumb, 9);
         thumb.style.backgroundColor = new Color(0.16f, 0.16f, 0.18f, 1f);
         thumb.style.backgroundSize = new BackgroundSize(BackgroundSizeType.Cover);
         controls.Add(thumb);
 
         shutter = Ui.Box();
-        Ui.Size(shutter, 70, 70);
-        Ui.Radius(shutter, 35);
-        Ui.Border(shutter, 4, Color.white);
+        Ui.Size(shutter, shutterSize, shutterSize);
+        Ui.Radius(shutter, shutterSize / 2);
+        Ui.Border(shutter, roomy ? 4 : 3, Color.white);
         shutter.style.alignItems = Align.Center;
         shutter.style.justifyContent = Justify.Center;
         shutterInner = Ui.Box();
-        Ui.Size(shutterInner, 54, 54);
-        Ui.Radius(shutterInner, 27);
+        float inner = shutterSize - (roomy ? 16 : 12);
+        Ui.Size(shutterInner, inner, inner);
+        Ui.Radius(shutterInner, inner / 2);
         shutterInner.style.backgroundColor = Color.white;
         shutter.Add(shutterInner);
         controls.Add(shutter);
 
         filterButton = Ui.Box();
-        Ui.Size(filterButton, 46, 46);
-        Ui.Radius(filterButton, 23);
+        Ui.Size(filterButton, buttonSize, buttonSize);
+        Ui.Radius(filterButton, buttonSize / 2);
         filterButton.style.backgroundColor = new Color(1, 1, 1, 0.14f);
         filterButton.style.alignItems = Align.Center;
         filterButton.style.justifyContent = Justify.Center;
-        filterButton.Add(FilterGlyph(24));
+        filterButton.Add(FilterGlyph(roomy ? 24 : 20));
         controls.Add(filterButton);
 
-        hint = Ui.Abs(Ui.Label("", 10, Ui.Muted), top: 566, left: 0, right: 0);
+        hint = Ui.Abs(Ui.Label("", 11, Ui.Muted), top: controlsTop + shutterSize + 8, left: 0, right: 0);
+        hint.style.display = roomy ? DisplayStyle.Flex : DisplayStyle.None;
         hint.style.unityTextAlign = TextAnchor.MiddleCenter;
         Root.Add(hint);
 
@@ -489,10 +503,10 @@ public class CameraScreen : PhoneScreen
         filterButton.style.scale = new Scale(focus == FOCUS_FILTER ? new Vector2(1.08f, 1.08f) : Vector2.one);
         thumb.style.scale = new Scale(focus == FOCUS_PHOTOS ? new Vector2(1.08f, 1.08f) : Vector2.one);
         hint.text = focus == FOCUS_PHOTOS
-            ? "Enter open Photos   Right back to camera"
+            ? "Enter open photos"
             : focus == FOCUS_FILTER
-                ? "Enter change filter   Left back to camera"
-                : "Enter shoot   Up/Down zoom   Left/Right mode";
+                ? "Enter change filter"
+                : PhoneShape.Current.Narrow ? "Enter shoot   Up/Down zoom" : "Enter shoot   Up/Down zoom   Left/Right mode";
     }
 
     void ShowFilter()

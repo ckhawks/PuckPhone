@@ -22,7 +22,7 @@ public class BankScreen : PhoneScreen
         Ui.Padding(card, 18, 18);
         Ui.Radius(card, 18);
         card.style.backgroundImage = Textures.Vertical(Ui.Hex("#2fbf71"), Ui.Hex("#0f5c38"));
-        Label caption = Ui.Label("BALANCE", 10, new Color(1, 1, 1, 0.75f), FontStyle.Bold);
+        Label caption = Ui.Label("BALANCE", 11, new Color(1, 1, 1, 0.75f), FontStyle.Bold);
         caption.style.letterSpacing = 1;
         card.Add(caption);
         BankInfo bank = Data.Bank;
@@ -30,7 +30,7 @@ public class BankScreen : PhoneScreen
         Label balance = Ui.Label(amount, 34, Color.white, FontStyle.Bold);
         balance.style.marginTop = 4;
         card.Add(balance);
-        Label owner = Ui.Label(Data.MyName + "  ·  " + Data.MyNumber, 11, new Color(1, 1, 1, 0.8f));
+        Label owner = Ui.Label(Data.MyName + "  ·  " + Data.MyNumber, 12, new Color(1, 1, 1, 0.8f));
         owner.style.marginTop = 6;
         card.Add(owner);
         Root.Add(card);

@@ -316,7 +316,7 @@ public class ShopScreen : PhoneScreen
         Ui.Padding(deliver, 5, 12);
         deliver.style.backgroundColor = ShopUi.Strip;
         string balance = Data.Bank.Loaded && Data.Bank.Balance.HasValue ? "  ·  Balance " + ShopUi.Money((float)Data.Bank.Balance.Value) : "";
-        deliver.Add(Ui.Label("Deliver to " + Data.MyName + "'s locker" + balance, 10, Color.white));
+        deliver.Add(Ui.Label("Deliver to " + Ui.Shorten(Data.MyName, 14) + balance, 10, Color.white));
         Root.Add(deliver);
 
         // Departments: Left/Right flips through them.

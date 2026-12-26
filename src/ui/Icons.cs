@@ -28,6 +28,15 @@ public enum Glyph
     Zamboni,
     Trail,
     Chess,
+    Bell,
+    Speaker,
+    Phone,
+    Keyboard,
+    Block,
+    Photo,
+    Palette,
+    Wave,
+    Send,
 }
 
 // Vector glyphs drawn with Painter2D in a 24x24 box, scaled to the element size.
@@ -236,10 +245,117 @@ public static class Icons
             case Glyph.Moon:
                 // Crescent: the outer circle's arc, then back along a smaller offset circle.
                 p.BeginPath();
-                p.Arc(P(12, 12, s), 9 * s, Angle.Degrees(-50), Angle.Degrees(230));
-                p.Arc(P(15.5f, 8.5f, s), 7 * s, Angle.Degrees(205), Angle.Degrees(-25), ArcDirection.CounterClockwise);
+                p.Arc(P(12, 12, s), 9 * s, Angle.Degrees(5.7f), Angle.Degrees(264.3f));
+                p.Arc(P(15.5f, 8.5f, s), 7 * s, Angle.Degrees(231.2f), Angle.Degrees(38.8f), ArcDirection.CounterClockwise);
                 p.ClosePath();
                 p.Fill();
+                break;
+            case Glyph.Bell:
+                p.BeginPath();
+                p.MoveTo(P(4, 17, s));
+                p.BezierCurveTo(P(7, 14.5f, s), P(6, 11, s), P(6.5f, 9, s));
+                p.BezierCurveTo(P(7.5f, 2.5f, s), P(16.5f, 2.5f, s), P(17.5f, 9, s));
+                p.BezierCurveTo(P(18, 11, s), P(17, 14.5f, s), P(20, 17, s));
+                p.ClosePath();
+                p.Fill();
+                Circle(p, 12, 19, 2.2f, s);
+                p.Fill();
+                break;
+            case Glyph.Speaker:
+                p.BeginPath();
+                p.MoveTo(P(3, 9, s));
+                p.LineTo(P(7, 9, s));
+                p.LineTo(P(12, 4.5f, s));
+                p.LineTo(P(12, 19.5f, s));
+                p.LineTo(P(7, 15, s));
+                p.LineTo(P(3, 15, s));
+                p.ClosePath();
+                p.Fill();
+                foreach (float r in new[] { 4f, 8f })
+                {
+                    p.BeginPath();
+                    p.Arc(P(12.5f, 12, s), r * s, Angle.Degrees(-42), Angle.Degrees(42));
+                    p.Stroke();
+                }
+                break;
+            case Glyph.Phone:
+                RoundRect(p, 6.5f, 2.5f, 11, 19, 2.6f, s);
+                p.Stroke();
+                p.BeginPath();
+                p.MoveTo(P(10.5f, 18, s));
+                p.LineTo(P(13.5f, 18, s));
+                p.Stroke();
+                break;
+            case Glyph.Keyboard:
+                RoundRect(p, 2, 6, 20, 13, 2.5f, s);
+                p.Stroke();
+                foreach (float x in new[] { 6.5f, 10.2f, 13.9f, 17.5f })
+                {
+                    Circle(p, x, 10, 1.1f, s);
+                    p.Fill();
+                }
+                p.BeginPath();
+                p.MoveTo(P(8, 15, s));
+                p.LineTo(P(16, 15, s));
+                p.Stroke();
+                break;
+            case Glyph.Block:
+                Circle(p, 12, 12, 8.5f, s);
+                p.Stroke();
+                p.BeginPath();
+                p.MoveTo(P(6, 6, s));
+                p.LineTo(P(18, 18, s));
+                p.Stroke();
+                break;
+            case Glyph.Photo:
+                RoundRect(p, 2.5f, 4.5f, 19, 15, 3, s);
+                p.Stroke();
+                Circle(p, 8, 9.5f, 1.8f, s);
+                p.Fill();
+                p.BeginPath();
+                p.MoveTo(P(4, 18, s));
+                p.LineTo(P(9.5f, 13, s));
+                p.LineTo(P(12.5f, 15.5f, s));
+                p.LineTo(P(16, 11, s));
+                p.LineTo(P(20.5f, 16, s));
+                p.LineTo(P(20.5f, 18, s));
+                p.ClosePath();
+                p.Fill();
+                break;
+            case Glyph.Palette:
+                // A drop, half filled.
+                p.BeginPath();
+                p.MoveTo(P(12, 2.5f, s));
+                p.BezierCurveTo(P(16, 7.5f, s), P(19, 11, s), P(19, 14.5f, s));
+                p.BezierCurveTo(P(19, 23.5f, s), P(5, 23.5f, s), P(5, 14.5f, s));
+                p.BezierCurveTo(P(5, 11, s), P(8, 7.5f, s), P(12, 2.5f, s));
+                p.ClosePath();
+                p.Stroke();
+                p.BeginPath();
+                p.MoveTo(P(12, 4, s));
+                p.BezierCurveTo(P(8, 9, s), P(5.5f, 11.5f, s), P(5.5f, 14.5f, s));
+                p.BezierCurveTo(P(5.5f, 18.5f, s), P(8.5f, 21, s), P(12, 21, s));
+                p.ClosePath();
+                p.Fill();
+                break;
+            case Glyph.Wave:
+                foreach ((float x, float h) in new[] { (4f, 3f), (8f, 7f), (12f, 9f), (16f, 5.5f), (20f, 2.5f) })
+                {
+                    p.BeginPath();
+                    p.MoveTo(P(x, 12 - h, s));
+                    p.LineTo(P(x, 12 + h, s));
+                    p.Stroke();
+                }
+                break;
+            case Glyph.Send:
+                p.lineWidth = 2.6f * s;
+                p.BeginPath();
+                p.MoveTo(P(12, 19, s));
+                p.LineTo(P(12, 5.5f, s));
+                p.MoveTo(P(6, 11.5f, s));
+                p.LineTo(P(12, 5.5f, s));
+                p.LineTo(P(18, 11.5f, s));
+                p.Stroke();
                 break;
             case Glyph.Zamboni:
                 // Body, cab with a window, front blade and two wheels.
@@ -322,28 +438,33 @@ public static class Icons
     }
 
     // A classic handset: a thick arc with two pads. Rotated down for hang up.
+    // One outline for both: lying flat with the ends down to hang up, tipped onto its side to answer.
     static void Handset(Painter2D p, float s, bool down)
     {
-        p.lineWidth = 3.2f * s;
+        float turn = down ? 0 : -135 * Mathf.Deg2Rad;
+        float cos = Mathf.Cos(turn);
+        float sin = Mathf.Sin(turn);
+        Vector2 H(float x, float y) => P(12 + x * cos - y * sin, 12 + x * sin + y * cos, s);
+
         p.BeginPath();
-        if (down)
-        {
-            p.Arc(P(12, 17, s), 8 * s, Angle.Degrees(200), Angle.Degrees(340));
-            p.Stroke();
-            RoundRect(p, 2.5f, 12.5f, 5, 4.5f, 1.5f, s);
-            p.Fill();
-            RoundRect(p, 16.5f, 12.5f, 5, 4.5f, 1.5f, s);
-            p.Fill();
-        }
-        else
-        {
-            p.Arc(P(15, 9, s), 8 * s, Angle.Degrees(110), Angle.Degrees(250));
-            p.Stroke();
-            RoundRect(p, 9, 2.5f, 5, 4.5f, 1.5f, s);
-            p.Fill();
-            RoundRect(p, 9, 17, 5, 4.5f, 1.5f, s);
-            p.Fill();
-        }
+        p.MoveTo(H(0, -4.6f));
+        p.BezierCurveTo(H(4.6f, -4.6f), H(8.4f, -3.2f), H(10.3f, -0.9f));
+        p.BezierCurveTo(H(11.3f, 0.4f), H(11.3f, 2.2f), H(10.8f, 3.4f));
+        p.BezierCurveTo(H(10.5f, 4.2f), H(9.8f, 4.5f), H(9, 4.3f));
+        p.LineTo(H(5.6f, 3.5f));
+        p.BezierCurveTo(H(4.7f, 3.3f), H(4.3f, 2.7f), H(4.3f, 1.9f));
+        p.LineTo(H(4.3f, 0.4f));
+        p.BezierCurveTo(H(4.3f, -0.2f), H(4, -0.5f), H(3.4f, -0.65f));
+        p.BezierCurveTo(H(1.2f, -1.1f), H(-1.2f, -1.1f), H(-3.4f, -0.65f));
+        p.BezierCurveTo(H(-4, -0.5f), H(-4.3f, -0.2f), H(-4.3f, 0.4f));
+        p.LineTo(H(-4.3f, 1.9f));
+        p.BezierCurveTo(H(-4.3f, 2.7f), H(-4.7f, 3.3f), H(-5.6f, 3.5f));
+        p.LineTo(H(-9, 4.3f));
+        p.BezierCurveTo(H(-9.8f, 4.5f), H(-10.5f, 4.2f), H(-10.8f, 3.4f));
+        p.BezierCurveTo(H(-11.3f, 2.2f), H(-11.3f, 0.4f), H(-10.3f, -0.9f));
+        p.BezierCurveTo(H(-8.4f, -3.2f), H(-4.6f, -4.6f), H(0, -4.6f));
+        p.ClosePath();
+        p.Fill();
     }
 
     static void Circle(Painter2D p, float x, float y, float r, float s)
