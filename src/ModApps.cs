@@ -340,6 +340,11 @@ public class ModAppScreen : PhoneScreen
         return Guard("OnBack", ModApp.Read<Func<bool>>(screen, "back"));
     }
 
+    public override bool OnEscape()
+    {
+        return Guard("OnEscape", ModApp.Read<Func<bool>>(screen, "escape"));
+    }
+
     public override void OnClosed()
     {
         Guard("OnClosed", ModApp.Read<Action>(screen, "closed"), evenIfDead: true);

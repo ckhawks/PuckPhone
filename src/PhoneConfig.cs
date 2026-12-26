@@ -39,7 +39,7 @@ public class PhoneConfig
     public bool rinkAudio = true;
     // How loud the other person's rink sounds, 0..1.
     public float rinkVolume = 0.35f;
-    // Settings > Appearance: color theme and body shape ids (see Theme.All, PhoneShape.All).
+    // Settings > Theme and Phone style: color theme and body shape ids (see Theme.All, PhoneShape.All).
     public string theme = "midnight";
     public string phoneShape = "slab";
     // Settings > Controls. Key names from UnityEngine.InputSystem.Key.

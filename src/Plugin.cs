@@ -20,6 +20,12 @@ public class Plugin : IPuckPlugin
     public bool OnEnable()
     {
         Log("Enabling...");
+        // Outside the try: its cleanup unpatches by GUID, which would strip the running copy too.
+        // The game shows the message on this mod's row in the mods menu.
+        if (IsAnotherCopyRunning())
+        {
+            throw new InvalidOperationException("Another copy of PuckPhone is already running (Workshop and Plugins folder?). Turn that one off first.");
+        }
         try
         {
             if (IsDedicatedServer())
@@ -70,6 +76,15 @@ public class Plugin : IPuckPlugin
             LogError($"Failed to disable: {e}");
             return false;
         }
+    }
+
+    // A test build in Plugins and the Workshop version are separate mods to the game. Both would sign
+    // in to the relay, answer the same keys and fight over other mods' apps. Matched by name, since
+    // the other copy's types are not ours; that also finds versions without this check.
+    static bool IsAnotherCopyRunning()
+    {
+        GameObject other = GameObject.Find("PuckPhone");
+        return other != null && other.GetComponent(nameof(PhoneRuntime)) != null;
     }
 
     public static bool IsDedicatedServer()

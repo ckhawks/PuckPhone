@@ -32,6 +32,8 @@ public sealed class PhoneShape
     public float ScreenRadius = 38;
     // Fixed screen height for phones with a keypad below it; 0 fills the body.
     public float ScreenHeight;
+    // Bezel line drawn inside the screen's edge; it takes room from the content.
+    public float ScreenBorder;
     public float StatusHeight = 40;
     public Cutout Cutout = Cutout.Island;
     public bool HomeBar = true;
@@ -40,8 +42,12 @@ public sealed class PhoneShape
     // Adds the extra hardware to the body. The screen is already in it.
     public Action<PhoneFrame> Decorate;
 
-    public float ScreenWidth => Width - PadSide * 2;
-    public float InnerHeight => ScreenHeight > 0 ? ScreenHeight : Height - PadTop - PadBottom;
+    // The line around the case.
+    public const float CASE_BORDER = 1.5f;
+
+    // What screens really get. Borders count: UI Toolkit draws them inside an element's size.
+    public float ScreenWidth => Width - (PadSide + CASE_BORDER + ScreenBorder) * 2;
+    public float InnerHeight => (ScreenHeight > 0 ? ScreenHeight : Height - PadTop - PadBottom - CASE_BORDER * 2) - ScreenBorder * 2;
 
     public static PhoneShape Current { get; private set; }
 
@@ -100,6 +106,7 @@ public sealed class PhoneShape
             PadBottom = 12,
             ScreenRadius = 10,
             ScreenHeight = 410,
+            ScreenBorder = 2,
             StatusHeight = 26,
             Cutout = Cutout.None,
             HomeBar = false,
@@ -119,6 +126,7 @@ public sealed class PhoneShape
             PadBottom = 14,
             ScreenRadius = 6,
             ScreenHeight = 400,
+            ScreenBorder = 6,
             StatusHeight = 26,
             Cutout = Cutout.None,
             HomeBar = false,
@@ -237,7 +245,7 @@ public sealed class PhoneFrame
     {
         f.Earpiece(9, 46, 4);
         f.Screen.style.marginBottom = 12;
-        Ui.Border(f.Screen, 2, Color.Lerp(f.Theme.CaseBottom, Color.black, 0.6f));
+        Ui.Border(f.Screen, f.Shape.ScreenBorder, Color.Lerp(f.Theme.CaseBottom, Color.black, 0.6f));
 
         VisualElement hinge = Ui.Box();
         hinge.style.height = 18;
@@ -277,7 +285,7 @@ public sealed class PhoneFrame
         {
             f.Earpiece(14 + i * 7, 70 - Mathf.Abs(i - 1.5f) * 12, 3);
         }
-        Ui.Border(f.Screen, 6, Color.Lerp(f.Theme.CaseBottom, Color.black, 0.65f));
+        Ui.Border(f.Screen, f.Shape.ScreenBorder, Color.Lerp(f.Theme.CaseBottom, Color.black, 0.65f));
 
         // Engraved look: the case color pushed toward black or white, whichever reads.
         Color engraved = Color.Lerp(f.Theme.CaseTop, f.Theme.CaseTop.grayscale > 0.5f ? Color.black : Color.white, 0.5f);

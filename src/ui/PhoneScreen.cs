@@ -28,6 +28,8 @@ public abstract class PhoneScreen
     protected ScrollView Scroll;
 
     readonly List<(VisualElement element, Action action, Action<VisualElement, bool> highlight, string key)> items = new List<(VisualElement, Action, Action<VisualElement, bool>, string)>();
+    // Items whose value Left and Right change, by index.
+    readonly Dictionary<int, Action<int>> adjusters = new Dictionary<int, Action<int>>();
     int selected;
 
     // Dark screens get the light status bar text; the wallpaper home screen sets this too.
@@ -53,6 +55,7 @@ public abstract class PhoneScreen
     {
         string selectedKey = selected >= 0 && selected < items.Count ? items[selected].key : null;
         items.Clear();
+        adjusters.Clear();
         Root.Clear();
         Scroll = null;
         Build();
@@ -81,6 +84,12 @@ public abstract class PhoneScreen
 
     // Return true when the screen handled Backspace itself.
     public virtual bool OnBack()
+    {
+        return false;
+    }
+
+    // Return true when the screen used Escape itself, so the pause menu stays shut.
+    public virtual bool OnEscape()
     {
         return false;
     }
@@ -123,6 +132,11 @@ public abstract class PhoneScreen
     {
         if (items.Count == 0)
         {
+            return;
+        }
+        if ((direction == Nav.Left || direction == Nav.Right) && adjusters.TryGetValue(selected, out Action<int> adjust))
+        {
+            adjust(direction == Nav.Left ? -1 : 1);
             return;
         }
         int next = selected;
@@ -270,6 +284,27 @@ public abstract class PhoneScreen
         Scroll.Add(row);
         AddItem(row, action, HighlightWithText, key);
         return row;
+    }
+
+    // A setting: Left and Right step through its values, Enter goes to the next one and around.
+    // wrap lets Left and Right go around too, for values with no low or high end.
+    protected void ChoiceRow(VisualElement lead, string title, string subtitle, string value, int index, int count, Action<int> set, string key, bool wrap = false)
+    {
+        ListRow(lead, title, subtitle, "<  " + value + "  >", () => set((index + 1) % count), key);
+        adjusters[items.Count - 1] = step =>
+        {
+            int next = index + step;
+            if (wrap)
+            {
+                next = (next + count) % count;
+            }
+            if (next < 0 || next >= count)
+            {
+                return;
+            }
+            Phone.Audio.Tap();
+            set(next);
+        };
     }
 
     protected Label Empty(string text)

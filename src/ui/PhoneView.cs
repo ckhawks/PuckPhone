@@ -237,7 +237,7 @@ public class PhoneView : IDisposable
         body.style.paddingLeft = shape.PadSide;
         body.style.paddingRight = shape.PadSide;
         body.style.backgroundImage = Textures.Vertical(theme.CaseTop, theme.CaseBottom);
-        Ui.Border(body, 1.5f, theme.CaseEdge);
+        Ui.Border(body, PhoneShape.CASE_BORDER, theme.CaseEdge);
 
         Ui.Radius(screen, shape.ScreenRadius);
         Ui.Border(screen, 0, Color.clear);
@@ -692,7 +692,7 @@ public class PhoneView : IDisposable
         submit?.Invoke(text);
     }
 
-    // Called from the pause patch: Escape cancels typing instead of opening the pause menu.
+    // Called from the pause patch: Escape cancels typing, or goes to the app, instead of opening the pause menu.
     public static bool ConsumeEscape()
     {
         if (instance == null)
@@ -711,10 +711,16 @@ public class PhoneView : IDisposable
         // TickTyping may have already handled this Escape earlier in the frame.
         if (!instance.typing)
         {
-            return instance.typingEndedFrame == Time.frameCount;
+            return instance.typingEndedFrame == Time.frameCount || instance.OfferEscape();
         }
         instance.CancelTyping();
         return true;
+    }
+
+    // Not while chat or the pause menu is up, or Escape could not close those.
+    bool OfferEscape()
+    {
+        return isOpen && Visible != null && !KeyboardTakenElsewhere() && Visible.OnEscape();
     }
 
     // The next key pressed goes to done; Escape gives Key.None (cancelled).

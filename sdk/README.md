@@ -55,12 +55,14 @@ class HelloScreen : PhoneScreen
 
 ## Things to know
 
-- **No mouse.** Arrow keys move, Enter selects, Backspace goes back (players can rebind these). Use `Row` or `Item` for anything selectable, or override `OnNavigate`, `OnSelect` and `OnBack`.
+- **No cursor.** Arrow keys move, Enter selects, Backspace goes back (players can rebind these). Use `Row` or `Item` for anything selectable, or override `OnNavigate`, `OnSelect` and `OnBack`.
 - **`Build()` starts from empty every time.** Keep state in fields and call `Rebuild()` when it changes. For something that moves every frame, change the elements in `Tick()` instead of rebuilding.
 - **`Tick()` stops** while the phone is down or a call covers your app.
 - **`CreateScreen()` runs on each open**, so state in the screen is lost when the player leaves. Keep what should last on your `PhoneApp`, and save it to your own file if it should survive a restart.
 - **Phones differ in size and color.** Lay out from `Size`, and use `TextColor`, `AccentColor` and the others, since some themes are light.
-- **`CapturesKeyboard`** gives you letter keys, but the player can't skate or chat while your screen is showing.
+- **`CapturesKeyboard`** gives you letter keys, but the player can't skate, look around or chat while your screen is showing.
+- **Games can use the mouse.** With `CapturesKeyboard` on, read `Mouse.current.delta` and the buttons in `Tick()`. There is still no cursor to click things with.
+- **Esc opens the pause menu** unless you override `OnEscape` and return true. Return true only when you used it, so the player can still reach the pause menu.
 - **If your code throws**, the phone logs it and closes your app. Look for `[PuckPhone] App "<name>"` in the game log.
 - **Main thread only.** After a web request on a background thread, get back to the main thread before touching the screen.
 

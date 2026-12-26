@@ -81,7 +81,7 @@ public static class SteamVoiceReadPatch
     }
 }
 
-// Escape closes the phone's typing box instead of opening the pause menu.
+// Escape closes the phone's typing box, or goes to an app that wants it, instead of opening the pause menu.
 [HarmonyPatch(typeof(UINavigator), "OnPauseActionPerformed")]
 public static class PauseActionPatch
 {

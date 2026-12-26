@@ -133,42 +133,43 @@ public class SettingsScreen : PhoneScreen
         bool dnd = Phone.Config.doNotDisturb;
         string myStatus = Phone.Social.MyStatus;
         ListRow(Icons.Make(Glyph.Smile, 20, Ui.Amber), "Status", myStatus != "" ? myStatus : "Set a line your contacts see", "", () => View.Push(new StatusScreen(Phone)), "status");
-        ListRow(Icons.Make(Glyph.Moon, 20, Ui.Purple), "Do Not Disturb", dnd ? "On: calls don't ring, texts are silent" : "Off", dnd ? "On" : "Off", () => Phone.ToggleDoNotDisturb(), "dnd");
-        ListRow(AppearanceScreen.Swatch(Theme.Current, 26), "Appearance", Theme.Current.Name + "  ·  " + PhoneShape.Current.Name, "", () => View.Push(new AppearanceScreen(Phone)), "appearance");
         PhoneConfig config = Phone.Config;
+        ChoiceRow(Icons.Make(Glyph.Moon, 20, Ui.Purple), "Do Not Disturb", dnd ? "No ringtones, yours or other players', and silent texts" : "Calls ring, texts make a sound", OnOff(dnd), dnd ? 1 : 0, 2, _ => Phone.ToggleDoNotDisturb(), "dnd");
+        ChoiceRow(AppearanceIcons.Swatch(Theme.Current, 26), "Theme", Theme.Current.Blurb, Theme.Current.Name, Theme.All.IndexOf(Theme.Current), Theme.All.Count, i => SetAppearance(Theme.All[i], PhoneShape.Current), "theme", wrap: true);
+        ChoiceRow(AppearanceIcons.Shape(PhoneShape.Current, 30), "Phone style", PhoneShape.Current.Blurb, PhoneShape.Current.Name, PhoneShape.All.IndexOf(PhoneShape.Current), PhoneShape.All.Count, i => SetAppearance(Theme.Current, PhoneShape.All[i]), "shape", wrap: true);
         int size = Nearest(PhoneSizes, config.phoneScale);
-        ListRow(null, "Phone size", "How much of the screen the phone takes", PhoneSizeNames[size], () =>
+        ChoiceRow(null, "Phone size", "How much of the screen the phone takes", PhoneSizeNames[size], size, PhoneSizes.Length, i =>
         {
-            config.phoneScale = PhoneSizes[(size + 1) % PhoneSizes.Length];
+            config.phoneScale = PhoneSizes[i];
             Changed();
         }, "size");
-        ListRow(null, "Phone side", "Which side of the screen it sits on", config.leftSide ? "Left" : "Right", () =>
+        ChoiceRow(null, "Phone side", "Which side of the screen it sits on", config.leftSide ? "Left" : "Right", config.leftSide ? 0 : 1, 2, i =>
         {
-            config.leftSide = !config.leftSide;
+            config.leftSide = i == 0;
             Changed();
         }, "side");
         ListRow(null, "Controls", "Change the phone's keys", "", () => View.Push(new ControlsScreen(Phone)), "controls");
         int ring = Nearest(RingVolumes, config.ringVolume);
-        ListRow(null, "Ring volume", "Ringing and phone sounds", Percent(RingVolumes[ring]), () =>
+        ChoiceRow(null, "Ring volume", "Ringing and phone sounds", Percent(RingVolumes[ring]), ring, RingVolumes.Length, i =>
         {
-            config.ringVolume = RingVolumes[(ring + 1) % RingVolumes.Length];
+            config.ringVolume = RingVolumes[i];
             Phone.Audio.SetVolume(config.ringVolume);
             Changed();
             Phone.Audio.Tap();
         }, "ring");
         int call = Nearest(PhoneConfig.CallVolumeSteps, PhoneConfig.ClampCallVolume(config.callVolume));
-        ListRow(null, "Call volume", "How loud people are on calls (Up/Down during a call)", Percent(PhoneConfig.CallVolumeSteps[call]), () =>
+        ChoiceRow(null, "Call volume", "How loud people are on calls (Up/Down during a call)", Percent(PhoneConfig.CallVolumeSteps[call]), call, PhoneConfig.CallVolumeSteps.Length, i =>
         {
-            config.callVolume = PhoneConfig.CallVolumeSteps[(call + 1) % PhoneConfig.CallVolumeSteps.Length];
+            config.callVolume = PhoneConfig.CallVolumeSteps[i];
             if (Phone.CallVoice != null)
             {
                 Phone.CallVoice.Volume = config.callVolume;
             }
             Changed();
         }, "callvolume");
-        ListRow(null, "Game sound in calls", "Send a quiet bit of your rink's sound", config.rinkAudio ? "On" : "Off", () =>
+        ChoiceRow(null, "Game sound in calls", "Send a quiet bit of your rink's sound", OnOff(config.rinkAudio), config.rinkAudio ? 1 : 0, 2, i =>
         {
-            config.rinkAudio = !config.rinkAudio;
+            config.rinkAudio = i == 1;
             if (Phone.RinkSound != null)
             {
                 Phone.RinkSound.Sending = config.rinkAudio;
@@ -225,6 +226,19 @@ public class SettingsScreen : PhoneScreen
     static string Percent(float value)
     {
         return value <= 0f ? "Off" : Mathf.RoundToInt(value * 100f) + "%";
+    }
+
+    static string OnOff(bool on)
+    {
+        return on ? "On" : "Off";
+    }
+
+    void SetAppearance(PhoneTheme theme, PhoneShape shape)
+    {
+        Phone.Config.theme = theme.Id;
+        Phone.Config.phoneShape = shape.Id;
+        Phone.Config.Save();
+        View.SetAppearance(theme, shape);
     }
 
     void Changed()

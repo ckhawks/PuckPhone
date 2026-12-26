@@ -149,7 +149,7 @@ namespace PuckPhoneApps
     // One screen of your app. Fill it in Build(). Build() runs when the screen opens, when you come back
     // to it and when you call Rebuild(), always from empty, so keep state in fields and not in elements.
     //
-    // The phone has no mouse. Rows and items are picked with the arrow keys and Enter.
+    // The phone has no cursor. Rows and items are picked with the arrow keys and Enter.
     //
     // If your code throws, the phone logs it and closes your app.
     internal abstract class PhoneScreen
@@ -166,6 +166,7 @@ namespace PuckPhoneApps
                 { "navigate", (Func<int, bool>)(direction => OnNavigate((PhoneNav)direction)) },
                 { "select", (Func<bool>)OnSelect },
                 { "back", (Func<bool>)OnBack },
+                { "escape", (Func<bool>)OnEscape },
                 { "keyboard", (Func<bool>)(() => CapturesKeyboard) },
             };
         }
@@ -182,7 +183,13 @@ namespace PuckPhoneApps
         protected virtual bool OnSelect() { return false; }
         protected virtual bool OnBack() { return false; }
 
-        // True to read letter keys yourself (Keyboard.current in Tick). The player can't skate or chat then.
+        // Esc. Return true when you used it, or the game's pause menu opens. Not called while the pause
+        // menu or chat is up. Only return true when you did something with it: a screen that always
+        // does keeps the player out of the pause menu.
+        protected virtual bool OnEscape() { return false; }
+
+        // True to read letter keys and mouse movement yourself (Keyboard.current and Mouse.current in
+        // Tick). The player can't skate, look around or chat then.
         protected virtual bool CapturesKeyboard { get { return false; } }
 
         // The screen is gone for good. Destroy textures and stop work here.
