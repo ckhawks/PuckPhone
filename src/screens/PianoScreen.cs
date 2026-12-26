@@ -7,7 +7,8 @@ using UnityEngine.UIElements;
 namespace PuckPhone;
 
 // A one-octave-and-a-bit piano. A S D F G H J K L ; are the white keys, W E T Y U O P the black
-// keys, Left/Right shift the octave. While open it takes the keyboard (no skating or chat).
+// keys, Left/Right shift the octave. While open it takes the keyboard (no skating or chat) and
+// turns the phone on its side, so the keys are wide.
 public class PianoScreen : PhoneScreen
 {
     // Keyboard key -> semitone above the octave's C.
@@ -46,6 +47,7 @@ public class PianoScreen : PhoneScreen
     };
 
     public override bool CapturesKeyboard => true;
+    public override bool Landscape => true;
 
     int octave = 4;
     readonly Dictionary<int, VisualElement> keyViews = new Dictionary<int, VisualElement>();
@@ -58,17 +60,22 @@ public class PianoScreen : PhoneScreen
 
     protected override void Build()
     {
-        Header("Piano");
-        octaveLabel = Ui.Label("", 12, Ui.Muted);
-        octaveLabel.style.marginLeft = 16;
-        octaveLabel.style.marginBottom = 10;
-        Root.Add(octaveLabel);
+        // Title, octave keys and octave share one line, so the piano gets the height.
+        VisualElement top = Ui.Row();
+        top.style.justifyContent = Justify.SpaceBetween;
+        Ui.Padding(top, 8, 16);
+        top.Add(Ui.Label("Piano", 20, Ui.Text, FontStyle.Bold));
+        top.Add(Ui.Label(PhoneInput.KeyName(PhoneAction.Left) + " / " + PhoneInput.KeyName(PhoneAction.Right) + "  octave", 11, Ui.Muted));
+        octaveLabel = Ui.Label("", 12, Ui.Text, FontStyle.Bold);
+        top.Add(octaveLabel);
+        Root.Add(top);
         UpdateOctaveLabel();
 
         VisualElement keys = Ui.Box();
-        keys.style.height = 240;
-        keys.style.marginLeft = 10;
-        keys.style.marginRight = 10;
+        keys.style.flexGrow = 1;
+        keys.style.marginLeft = 12;
+        keys.style.marginRight = 12;
+        keys.style.marginBottom = 14;
         Root.Add(keys);
         keyViews.Clear();
 
@@ -83,7 +90,7 @@ public class PianoScreen : PhoneScreen
             Ui.Radius(key, 0, 0, 6, 6);
             key.style.justifyContent = Justify.FlexEnd;
             key.style.alignItems = Align.Center;
-            Label label = Ui.Label(WhiteLabels[i], 10, new Color(0, 0, 0, 0.45f));
+            Label label = Ui.Label(WhiteLabels[i], 13, new Color(0, 0, 0, 0.45f));
             label.style.marginBottom = 6;
             key.Add(label);
             keys.Add(key);
@@ -99,18 +106,12 @@ public class PianoScreen : PhoneScreen
             Ui.Radius(key, 0, 0, 4, 4);
             key.style.justifyContent = Justify.FlexEnd;
             key.style.alignItems = Align.Center;
-            Label label = Ui.Label(text, 9, new Color(1, 1, 1, 0.55f));
+            Label label = Ui.Label(text, 12, new Color(1, 1, 1, 0.55f));
             label.style.marginBottom = 4;
             key.Add(label);
             keys.Add(key);
             keyViews[semitone] = key;
         }
-
-        Label help = Ui.Wrapped(Ui.Label("A S D F G H J K L ;  white keys\nW E T Y U O P  black keys\n" + PhoneInput.KeyName(PhoneAction.Left) + " / " + PhoneInput.KeyName(PhoneAction.Right) + "  octave  ·  " + PhoneInput.KeyName(PhoneAction.Back) + "  exit", 11, Ui.Muted));
-        help.style.marginTop = 14;
-        help.style.marginLeft = 16;
-        help.style.marginRight = 16;
-        Root.Add(help);
     }
 
     void UpdateOctaveLabel()
