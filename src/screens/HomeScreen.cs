@@ -35,8 +35,13 @@ public class HomeScreen : PhoneScreen
     // A folder of apps (Games) reuses the home grid with a title in place of the clock.
     protected virtual string FolderTitle => null;
 
+    // Apps from other mods add a folder to the home screen. A fifth row would not fit, so the
+    // grid goes to four columns then.
+    bool Dense => FolderTitle == null && Phone.Apps.All.Count > 0;
+
     protected override void Build()
     {
+        Columns = Dense ? 4 : 3;
         if (FolderTitle != null)
         {
             Label title = Shadowed(Ui.Label(FolderTitle, Compact ? 22 : 28, Ink, FontStyle.Bold));
@@ -44,7 +49,12 @@ public class HomeScreen : PhoneScreen
             title.style.marginTop = Compact ? 8 : 24;
             title.style.marginBottom = Compact ? 10 : 20;
             Root.Add(title);
+            // Scrolls, since there is no limit on how many apps mods add.
             VisualElement folderGrid = Grid();
+            List().Add(folderGrid);
+            folderGrid.style.paddingLeft = 4;
+            folderGrid.style.paddingRight = 4;
+            folderGrid.style.paddingTop = 8;
             AddApps(folderGrid);
             return;
         }
@@ -100,24 +110,33 @@ public class HomeScreen : PhoneScreen
         App(grid, "Piano", Glyph.Piano, "#f4f4f6", "#b9bcc6", 0, () => View.Push(new PianoScreen(Phone)));
         App(grid, "amazin", Glyph.Cart, "#3a4a5e", "#131921", 0, () => View.Push(new ShopScreen(Phone)));
         App(grid, "Settings", Glyph.Gear, "#9aa3b0", "#5d6672", 0, () => View.Push(new SettingsScreen(Phone)));
+        if (Phone.Apps.All.Count > 0)
+        {
+            App(grid, "Mod Apps", Glyph.Plus, "#5b6cff", "#27307a", Phone.Apps.TotalBadge, () => View.Push(new ModAppsFolderScreen(Phone)));
+        }
     }
 
     protected void App(VisualElement grid, string name, Glyph glyph, string top, string bottom, int badge, Action open)
     {
+        App(grid, name, Ui.Hex(top), Ui.Hex(bottom), badge, open, (tile, size) => tile.Add(Icons.Make(glyph, size * 0.52f, Color.white)));
+    }
+
+    protected void App(VisualElement grid, string name, Color top, Color bottom, int badge, Action open, Action<VisualElement, float> fillIcon, string key = null)
+    {
         VisualElement cell = Ui.Box();
-        cell.style.width = Length.Percent(33.33f);
+        cell.style.width = Length.Percent(Dense ? 25f : 33.33f);
         cell.style.alignItems = Align.Center;
         cell.style.marginBottom = Compact ? 6 : 12;
 
-        float size = Compact ? 46 : 58;
+        float size = Compact ? 46 : Dense ? 52 : 58;
         VisualElement tile = Ui.Box();
         Ui.Size(tile, size, size);
         Ui.Radius(tile, size * 0.28f);
-        tile.style.backgroundImage = Textures.Vertical(Ui.Hex(top), Ui.Hex(bottom));
+        tile.style.backgroundImage = Textures.Vertical(top, bottom);
         tile.style.alignItems = Align.Center;
         tile.style.justifyContent = Justify.Center;
         Ui.Border(tile, 2.5f, new Color(1, 1, 1, 0));
-        tile.Add(Icons.Make(glyph, size * 0.52f, Color.white));
+        fillIcon(tile, size);
         if (badge > 0)
         {
             VisualElement dot = Ui.Abs(Ui.Box(), top: -6, right: -6);
@@ -143,7 +162,7 @@ public class HomeScreen : PhoneScreen
         {
             Ui.Border(tile, 2.5f, on ? Ink : new Color(1, 1, 1, 0));
             tile.style.scale = new Scale(on ? new Vector2(1.08f, 1.08f) : Vector2.one);
-        });
+        }, key);
     }
 
     public override void Tick()
@@ -173,13 +192,33 @@ public class GamesFolderScreen : HomeScreen
     }
 }
 
+// Apps registered by other mods (see ModApps).
+public class ModAppsFolderScreen : HomeScreen
+{
+    public ModAppsFolderScreen(PhoneRuntime phone) : base(phone)
+    {
+    }
+
+    protected override string FolderTitle => "Mod Apps";
+
+    protected override void AddApps(VisualElement grid)
+    {
+        foreach (ModApp app in Phone.Apps.All)
+        {
+            App(grid, app.Name, app.IconTop, app.IconBottom, app.Badge, () => Phone.Apps.Open(app), app.FillIcon, app.Id);
+        }
+    }
+}
+
 public class ComingSoonScreen : PhoneScreen
 {
+    readonly string heading;
     readonly string title;
     readonly string blurb;
 
-    public ComingSoonScreen(PhoneRuntime phone, string title, string blurb) : base(phone)
+    public ComingSoonScreen(PhoneRuntime phone, string title, string blurb, string heading = "Coming soon") : base(phone)
     {
+        this.heading = heading;
         this.title = title;
         this.blurb = blurb;
     }
@@ -187,7 +226,7 @@ public class ComingSoonScreen : PhoneScreen
     protected override void Build()
     {
         Header(title);
-        Label coming = Ui.Label("Coming soon", 16, Ui.Text, FontStyle.Bold);
+        Label coming = Ui.Label(heading, 16, Ui.Text, FontStyle.Bold);
         coming.style.unityTextAlign = TextAnchor.MiddleCenter;
         coming.style.marginTop = 80;
         Root.Add(coming);

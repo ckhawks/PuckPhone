@@ -30,4 +30,7 @@ A phone for Puck. Pull it up mid-game to text and video call players on any othe
 [*]You can block, report and remove contacts. Do Not Disturb silences calls and texts.
 [/list]
 
+[h2]For modders[/h2]
+Your mod can add its own apps to the phone. Guide and example: [url=https://github.com/ckhawks/PuckPhone/tree/main/sdk]github.com/ckhawks/PuckPhone[/url]
+
 Custom ringtone: put a .wav, .ogg or .mp3 in config/PuckPhone/ringtones/ in your Puck folder.

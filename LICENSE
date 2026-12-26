@@ -1,0 +1,20 @@
+Copyright (c) 2026 ckhawks. All rights reserved.
+
+This license covers everything in this repository except the sdk/ folder, which is under the MIT
+license in sdk/LICENSE.
+
+You may:
+- read this source code
+- build it and change it for your own private use
+- fork it on GitHub to propose changes to this repository
+
+You may not, without written permission:
+- publish or redistribute PuckPhone or PuckPhoneJammer, or modified versions of them, in source or
+  compiled form. This includes the Steam Workshop and other mod sites.
+- publish another mod that contains a substantial part of this code
+
+By submitting a change to this repository, you agree that it may be used and distributed as part of
+PuckPhone.
+
+The software is provided "as is", without warranty of any kind. The author is not liable for any
+claim or damages arising from its use.

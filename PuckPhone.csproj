@@ -19,6 +19,8 @@
     <None Remove="tools\**" />
     <Compile Remove="jammer\**" />
     <None Remove="jammer\**" />
+    <Compile Remove="sdk\**" />
+    <None Remove="sdk\**" />
   </ItemGroup>
 
   <ItemGroup>

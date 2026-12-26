@@ -5,11 +5,6 @@ using UnityEngine.UIElements;
 
 namespace PuckPhone;
 
-// A screen that reads letter keys itself while visible (the piano). The game gets no input then.
-public interface IKeyboardApp
-{
-}
-
 public enum Nav
 {
     Up,
@@ -40,6 +35,12 @@ public abstract class PhoneScreen
 
     // Screens with their own colored header under the status bar can pick its text color.
     public virtual Color? StatusBarColor => null;
+
+    // A screen that reads letter keys itself while visible (the piano). The game gets no input then.
+    public virtual bool CapturesKeyboard => false;
+
+    // Whether changes to the phone's data (a text, someone coming online) rebuild this screen.
+    public virtual bool FollowsPhoneData => true;
 
     protected PhoneScreen(PhoneRuntime phone)
     {
@@ -82,6 +83,11 @@ public abstract class PhoneScreen
     public virtual bool OnBack()
     {
         return false;
+    }
+
+    // The screen left the stack for good.
+    public virtual void OnClosed()
+    {
     }
 
     protected void AddItem(VisualElement element, Action action, Action<VisualElement, bool> highlight = null, string key = null)
@@ -127,6 +133,11 @@ public abstract class PhoneScreen
                 break;
             case Nav.Down:
                 next += Columns;
+                // The last row can be shorter: land on its last item rather than getting stuck above it.
+                if (next >= items.Count && selected / Columns < (items.Count - 1) / Columns)
+                {
+                    next = items.Count - 1;
+                }
                 break;
             case Nav.Left:
                 next -= Columns > 1 ? 1 : 0;

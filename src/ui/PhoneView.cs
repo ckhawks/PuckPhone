@@ -23,7 +23,7 @@ public class PhoneView : IDisposable
     public static bool IsTyping => instance != null && (instance.typing || instance.CapturesKeyboard || instance.keyCapture != null);
 
     // True while the visible screen takes letter keys for itself.
-    bool CapturesKeyboard => isOpen && Visible is IKeyboardApp && phone.Data.Call.Phase == CallPhase.None;
+    bool CapturesKeyboard => isOpen && phone.Data.Call.Phase == CallPhase.None && Top != null && Top.CapturesKeyboard;
     public static bool IsOpenNow => instance != null && instance.isOpen;
     // Typing a message (not the piano), for the dots others see over your head.
     public static bool IsTypingText => instance != null && instance.typing;
@@ -323,6 +323,7 @@ public class PhoneView : IDisposable
     public void Dispose()
     {
         EndTyping();
+        ClearStack();
         overlay.RemoveFromHierarchy();
         if (instance == this)
         {
@@ -418,7 +419,7 @@ public class PhoneView : IDisposable
         if (stack.Count > 1)
         {
             phone.Data.LastError = "";
-            stack.RemoveAt(stack.Count - 1);
+            RemoveTop();
             Top.Rebuild();
             ShowTop();
         }
@@ -428,14 +429,57 @@ public class PhoneView : IDisposable
     {
         if (stack.Count > 0)
         {
-            stack.RemoveAt(stack.Count - 1);
+            RemoveTop();
         }
         Push(next);
     }
 
+    void RemoveTop()
+    {
+        PhoneScreen top = Top;
+        stack.RemoveAt(stack.Count - 1);
+        top.OnClosed();
+    }
+
+    void ClearStack()
+    {
+        while (stack.Count > 0)
+        {
+            RemoveTop();
+        }
+    }
+
+    public bool IsTop(PhoneScreen candidate) => Top == candidate;
+
+    // Takes screens out from anywhere in the stack, for an app that crashed or whose mod went away.
+    public void RemoveScreens(Predicate<PhoneScreen> match)
+    {
+        List<PhoneScreen> gone = stack.FindAll(match);
+        if (gone.Count == 0)
+        {
+            return;
+        }
+        bool wasTop = gone.Contains(Top);
+        stack.RemoveAll(match);
+        foreach (PhoneScreen old in gone)
+        {
+            old.OnClosed();
+        }
+        if (stack.Count == 0)
+        {
+            ResetToHome();
+        }
+        else if (wasTop)
+        {
+            EndTyping();
+            Top.Rebuild();
+            ShowTop();
+        }
+    }
+
     public void ResetToHome()
     {
-        stack.Clear();
+        ClearStack();
         Push(phone.Data.HasNumber || !phone.Data.Connected ? new HomeScreen(phone) : new SetupScreen(phone, false));
     }
 
@@ -766,7 +810,10 @@ public class PhoneView : IDisposable
             {
                 ResetToHome();
             }
-            Visible?.Rebuild();
+            if (Visible != null && Visible.FollowsPhoneData)
+            {
+                Visible.Rebuild();
+            }
             ShowTop();
         }
 

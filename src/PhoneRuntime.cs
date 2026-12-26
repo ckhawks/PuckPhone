@@ -23,6 +23,8 @@ public class PhoneRuntime : MonoBehaviour
     public PhoneSocial Social { get; private set; }
     // Off on servers running PuckPhoneJammer.
     public Jammer Jammer { get; private set; }
+    // Apps other mods added.
+    public ModApps Apps { get; private set; }
     float nextStateCheck;
     string lastStateSent = "";
     string rinkServer = "";
@@ -66,6 +68,7 @@ public class PhoneRuntime : MonoBehaviour
         relay.Start();
         Social = new PhoneSocial(this, message => relay.Send(message));
         Jammer = new Jammer(OnJammed);
+        Apps = new ModApps(this);
         authInitAt = Time.unscaledTime + 1f;
         Plugin.Log($"Relay: {Config.relayUrl}");
         LogKeyConflicts();
@@ -124,6 +127,7 @@ public class PhoneRuntime : MonoBehaviour
         Social?.Dispose();
         Jammer?.Dispose();
         View?.Dispose();
+        Apps?.Dispose();
         if (Instance == this)
         {
             Instance = null;
@@ -188,6 +192,7 @@ public class PhoneRuntime : MonoBehaviour
         Avatars.Tick();
         UpdateRink();
         UpdateVideo();
+        Apps.Tick();
         View.Tick();
     }
 

@@ -8,7 +8,7 @@ namespace PuckPhone;
 
 // A one-octave-and-a-bit piano. A S D F G H J K L ; are the white keys, W E T Y U O P the black
 // keys, Left/Right shift the octave. While open it takes the keyboard (no skating or chat).
-public class PianoScreen : PhoneScreen, IKeyboardApp
+public class PianoScreen : PhoneScreen
 {
     // Keyboard key -> semitone above the octave's C.
     static readonly (Key key, int semitone)[] Map =
@@ -44,6 +44,8 @@ public class PianoScreen : PhoneScreen, IKeyboardApp
         (13, 7, "O"),
         (15, 8, "P"),
     };
+
+    public override bool CapturesKeyboard => true;
 
     int octave = 4;
     readonly Dictionary<int, VisualElement> keyViews = new Dictionary<int, VisualElement>();

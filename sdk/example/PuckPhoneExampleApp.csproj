@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- LibsDir is a folder with the game's DLLs from Puck_Data/Managed. -->
+  <PropertyGroup>
+    <LibsDir Condition="'$(LibsDir)' == ''">..\..\libs</LibsDir>
+    <TargetFramework>net4.8</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- In your own mod, copy PhoneApps.cs into your source folder and drop this line. -->
+    <Compile Include="..\PhoneApps.cs" Link="PhoneApps.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Libs Include="$(LibsDir)\*.dll" />
+    <Reference Include="@(Libs)">
+      <HintPath>%(Libs.FullPath)</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+</Project>

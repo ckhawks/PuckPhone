@@ -50,6 +50,10 @@ Put a `.wav`, `.ogg` or `.mp3` in `Puck/config/PuckPhone/ringtones/` (created on
 - `src/QuickReplies.cs` contextual canned replies (unit tested in `tests/`)
 - `tools/mock-relay/` the local relay
 
+## Apps from other mods
+
+Other client mods can add apps to the phone by copying in one file. See `sdk/README.md` for the guide and `sdk/example/` for a working mod. The phone's half is `src/ModApps.cs`.
+
 ## Phone jammer (server mod)
 
 `jammer/` is PuckPhoneJammer, a separate server-only mod. A server running it turns PuckPhone off for everyone on it: the phone won't open, calls hang up, incoming calls get busy, and texts arrive silently. Leaving the server turns the phone back on. Nothing to configure.
@@ -61,3 +65,7 @@ Build with `dotnet build jammer/PuckPhoneJammer.csproj -c Release` and put `Puck
 ## Workshop
 
 `workshop/description.txt` is the Steam Workshop description (BBCode).
+
+## License
+
+You can read the code, build it for yourself and send changes, but please don't re-upload PuckPhone or modified versions of it to the Workshop or anywhere else. See `LICENSE`. The `sdk/` folder is MIT licensed so app makers can ship it in their mods.
